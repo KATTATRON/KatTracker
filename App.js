@@ -572,7 +572,7 @@ const getBestGymWeek = (historyObj = {}) => {
   return best;
 };
 
-const emptySet = (weight = '', reps = '') => ({ weight, reps, done: false });
+const emptySet = (weight = '', reps = '') => ({ weight, reps, done: false, warmup: false });
 
 const buildEmptySets = (count) =>
   Array.from({ length: Math.max(1, count || 1) }, () => emptySet());
@@ -589,6 +589,9 @@ const isSetPerformed = (set) => {
 
 const getPerformedSets = (sets) =>
   (Array.isArray(sets) ? sets : []).filter(isSetPerformed);
+
+const getWorkingPerformedSets = (sets) =>
+  getPerformedSets(sets).filter((s) => !s?.warmup);
 
 const exerciseWasPerformed = (ex) => getPerformedSets(ex?.sets).length > 0;
 
@@ -660,7 +663,8 @@ const buildExerciseProgressSeries = (historyObj, exerciseName, limit = 12) => {
           (ex) => (ex.name || '').toLowerCase() === key
         );
         if (!match || !exerciseWasPerformed(match)) return;
-        const performedSets = getPerformedSets(match.sets);
+        const workingSets = getWorkingPerformedSets(match.sets);
+        const performedSets = workingSets.length > 0 ? workingSets : getPerformedSets(match.sets);
         const best = getBestSetFromSets(performedSets);
         if (!best) return;
         const volume = performedSets.reduce(
@@ -711,7 +715,7 @@ const getExerciseRecords = (historyObj, exerciseName) => {
     getSessionsForDate(historyObj, dateStr).forEach((session) => {
       (session.exercises || []).forEach((ex) => {
         if ((ex.name || '').toLowerCase() !== key) return;
-        getPerformedSets(ex.sets).forEach((set) => {
+        getWorkingPerformedSets(ex.sets).forEach((set) => {
           const w = parseFloat(set.weight) || 0;
           maxWeight = Math.max(maxWeight, w);
           e1rm = Math.max(e1rm, calcE1RM(set.weight, set.reps));
@@ -724,7 +728,7 @@ const getExerciseRecords = (historyObj, exerciseName) => {
 };
 
 const isNewRecord = (set, records) => {
-  if (!records) return false;
+  if (!records || set?.warmup) return false;
   const w = parseFloat(set?.weight) || 0;
   const r = parseInt(set?.reps, 10) || 0;
   if (w <= 0 || r <= 0) return false;
@@ -733,9 +737,10 @@ const isNewRecord = (set, records) => {
 
 // Progressive overload: hit 10+ reps -> add weight, otherwise add a rep
 const getOverloadSuggestion = (pastSets) => {
-  if (!pastSets || pastSets.length === 0) return null;
+  const working = (pastSets || []).filter((s) => !s?.warmup);
+  if (working.length === 0) return null;
   let top = null;
-  pastSets.forEach((s) => {
+  working.forEach((s) => {
     const weight = parseFloat(s.weight) || 0;
     const reps = parseInt(s.reps, 10) || 0;
     if (!top || weight > top.weight || (weight === top.weight && reps > top.reps)) top = { weight, reps };
@@ -853,6 +858,7 @@ function ExerciseSetLogger({
   pastSets,
   onUpdateCell,
   onToggleDone,
+  onToggleWarmup,
   onAddSet,
   onRemoveSet,
   onTriggerTimer,
@@ -867,7 +873,7 @@ function ExerciseSetLogger({
     if (!suggestion) return;
     haptic(15);
     (sets || []).forEach((st, idx) => {
-      if (st.done) return;
+      if (st.done || st.warmup) return;
       onUpdateCell(exercise.id, idx, 'weight', fmtKg(suggestion.weight));
       onUpdateCell(exercise.id, idx, 'reps', String(suggestion.reps));
     });
@@ -876,7 +882,7 @@ function ExerciseSetLogger({
   const handleToggle = (setIndex) => {
     const st = sets?.[setIndex];
     if (st && !st.done) {
-      if (isNewRecord(st, records)) {
+      if (!st.warmup && isNewRecord(st, records)) {
         haptic([0, 60, 40, 140]);
         onPR && onPR(exercise.name, st);
       } else {
@@ -885,6 +891,8 @@ function ExerciseSetLogger({
     }
     onToggleDone(exercise.id, setIndex);
   };
+
+  let workingSetNum = 0;
 
   return (
     <View style={styles.exerciseLogBlock}>
@@ -903,7 +911,7 @@ function ExerciseSetLogger({
       {pastSets ? (
         <Text style={styles.prevHint}>
           Last session:{' '}
-          {pastSets.map((s, i) => `${s.weight || 0}×${s.reps || 0}`).join(' · ')}
+          {pastSets.map((s) => `${s.warmup ? 'W ' : ''}${s.weight || 0}×${s.reps || 0}`).join(' · ')}
         </Text>
       ) : (
         <Text style={styles.prevHint}>No previous log for this exercise</Text>
@@ -922,7 +930,7 @@ function ExerciseSetLogger({
       ) : null}
 
       <View style={[styles.logMetricsRowHeader, { marginBottom: 6, marginTop: 10 }]}>
-        <Text style={[styles.columnLabel, { width: 46, textAlign: 'left' }]}>Set</Text>
+        <Text style={[styles.columnLabel, { width: 72, textAlign: 'left' }]}>Set</Text>
         <Text style={[styles.columnLabel, { flex: 1, marginRight: 8 }]}>KG Weight</Text>
         <Text style={[styles.columnLabel, { flex: 1, marginRight: 8 }]}>Reps Done</Text>
         <Text style={[styles.columnLabel, { width: 40 }]}>Timer</Text>
@@ -930,12 +938,19 @@ function ExerciseSetLogger({
 
       {Array.from({ length: rowCount }).map((_, setIndex) => {
         const isSetDone = sets?.[setIndex]?.done || false;
+        const isWarmup = !!sets?.[setIndex]?.warmup;
+        if (!isWarmup) workingSetNum += 1;
+        const setBadgeLabel = isWarmup ? 'W' : String(workingSetNum);
         const past = pastSets?.[setIndex];
         return (
           <View key={setIndex}>
             <View style={[styles.logMetricsRowHeader, { marginBottom: 8 }, isSetDone && styles.rowCompletedHighlight]}>
               <TouchableOpacity
-                style={[styles.setCheckBtn, isSetDone && styles.setCheckBtnActive]}
+                style={[
+                  styles.setCheckBtn,
+                  isWarmup && !isSetDone && styles.setCheckBtnWarmup,
+                  isSetDone && styles.setCheckBtnActive
+                ]}
                 onPress={() => handleToggle(setIndex)}
               >
                 {isSetDone ? (
@@ -943,8 +958,15 @@ function ExerciseSetLogger({
                     <Ionicons name="checkmark-sharp" size={16} color={THEME.text} />
                   </PopIcon>
                 ) : (
-                  <Text style={styles.setCheckText}>{setIndex + 1}</Text>
+                  <Text style={[styles.setCheckText, isWarmup && { color: '#F5A524' }]}>{setBadgeLabel}</Text>
                 )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.warmupToggleBtn, isWarmup && styles.warmupToggleBtnActive]}
+                onPress={() => { haptic(8); onToggleWarmup && onToggleWarmup(exercise.id, setIndex); }}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.warmupToggleText, isWarmup && styles.warmupToggleTextActive]}>W</Text>
               </TouchableOpacity>
               <View style={{ flex: 1, marginRight: 8 }}>
                 <TextInput
@@ -968,7 +990,7 @@ function ExerciseSetLogger({
                   onChangeText={(val) => onUpdateCell(exercise.id, setIndex, 'reps', val)}
                 />
               </View>
-              {isSetDone && isNewRecord(sets?.[setIndex], records) ? (
+              {isSetDone && !isWarmup && isNewRecord(sets?.[setIndex], records) ? (
                 <View style={styles.prBadge}><Text style={styles.prBadgeText}>PR</Text></View>
               ) : (
                 <TouchableOpacity style={styles.timerTriggerBtn} onPress={onTriggerTimer}>
@@ -1509,7 +1531,7 @@ export default function App() {
       daySessions.forEach((entry) => {
         const sessionTimestamp = entry.timestamp || 0;
         (entry.exercises || []).forEach((ex) => {
-          if (!exerciseWasPerformed(ex)) return;
+          if (getWorkingPerformedSets(ex.sets).length === 0) return;
           resolveExerciseCategories(ex.name, customExerciseMuscles).forEach((category) => {
             if (!Object.prototype.hasOwnProperty.call(latestCategoryTimestamp, category)) return;
             const current = latestCategoryTimestamp[category];
@@ -1590,7 +1612,7 @@ export default function App() {
       sessions.forEach((entry) => {
         (entry.exercises || []).forEach((ex) => {
           if (!exerciseWasPerformed(ex)) return;
-          const setCount = getPerformedSets(ex.sets).length;
+          const setCount = getWorkingPerformedSets(ex.sets).length;
           const hitParents = new Set();
           resolveExerciseCategories(ex.name, customExerciseMuscles).forEach((category) => {
             if (Object.prototype.hasOwnProperty.call(subCounts, category)) {
@@ -1738,7 +1760,7 @@ export default function App() {
         (session.exercises || []).forEach((ex) => {
           if (!exerciseWasPerformed(ex)) return;
           totalExercises += 1;
-          const setCount = getPerformedSets(ex.sets).length;
+          const setCount = getWorkingPerformedSets(ex.sets).length;
           const hitParents = new Set();
           resolveExerciseCategories(ex.name, customExerciseMuscles).forEach((category) => {
             const parent = GENERIC_PARENT_GROUPS.find((p) => MUSCLE_SUBGROUPS[p].includes(category));
@@ -2092,7 +2114,8 @@ export default function App() {
         const performedSets = getPerformedSets(setsFilled).map(s => ({
           weight: parseFloat(s.weight) || 0,
           reps: parseInt(s.reps, 10) || 0,
-          done: !!s.done
+          done: !!s.done,
+          ...(s.warmup ? { warmup: true } : {})
         }));
         return {
           name: ex.name,
@@ -2221,7 +2244,8 @@ export default function App() {
         ? savedSets.map(s => ({
           weight: s.weight != null ? String(s.weight) : '',
           reps: s.reps != null ? String(s.reps) : '',
-          done: !!s.done
+          done: !!s.done,
+          warmup: !!s.warmup
         }))
         : [emptySet()];
     });
@@ -2450,6 +2474,17 @@ export default function App() {
       const row = [...(updated[exId] || [])];
       if (!row[setIndex]) row[setIndex] = emptySet();
       row[setIndex] = { ...row[setIndex], done: !row[setIndex].done };
+      updated[exId] = row;
+      return updated;
+    });
+  };
+
+  const handleToggleSetWarmup = (exId, setIndex) => {
+    setActiveWorkoutLogs((prev) => {
+      const updated = { ...prev };
+      const row = [...(updated[exId] || [])];
+      if (!row[setIndex]) row[setIndex] = emptySet();
+      row[setIndex] = { ...row[setIndex], warmup: !row[setIndex].warmup };
       updated[exId] = row;
       return updated;
     });
@@ -3093,6 +3128,7 @@ export default function App() {
   const loggerProps = {
     onUpdateCell: handleUpdateLogCell,
     onToggleDone: handleToggleSetComplete,
+    onToggleWarmup: handleToggleSetWarmup,
     onAddSet: handleAddSet,
     onRemoveSet: handleRemoveSet,
     onTriggerTimer: handleTriggerTimer,
@@ -4313,8 +4349,8 @@ export default function App() {
 
                             return (
                               <View key={sIdx} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: 2 }}>
-                                <Text style={{ color: THEME.textMuted, fontSize: 13 }}>
-                                  Set {sIdx + 1}: {set.weight} KG × {set.reps} reps
+                                <Text style={{ color: set.warmup ? '#F5A524' : THEME.textMuted, fontSize: 13 }}>
+                                  {set.warmup ? 'Warmup' : `Set ${sIdx + 1}`}: {set.weight} KG × {set.reps} reps
                                 </Text>
                                 {diffTag}
                               </View>
@@ -6119,6 +6155,10 @@ const buildStyles = () => StyleSheet.create({
     alignItems: 'center',
     marginRight: 8,
   },
+  setCheckBtnWarmup: {
+    borderColor: '#F5A524',
+    backgroundColor: withAlpha('#F5A524', 0.12),
+  },
   setCheckBtnActive: {
     backgroundColor: THEME.success,
     borderColor: THEME.success,
@@ -6127,6 +6167,29 @@ const buildStyles = () => StyleSheet.create({
     color: THEME.textMuted,
     fontSize: 14,
     fontWeight: '700',
+  },
+  warmupToggleBtn: {
+    width: 28,
+    height: 44,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: THEME.surfaceLight,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 8,
+  },
+  warmupToggleBtnActive: {
+    borderColor: '#F5A524',
+    backgroundColor: withAlpha('#F5A524', 0.18),
+  },
+  warmupToggleText: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  warmupToggleTextActive: {
+    color: '#F5A524',
   },
   logInputCompact: {
     backgroundColor: THEME.surfaceLight,

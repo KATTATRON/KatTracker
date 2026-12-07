@@ -15,7 +15,7 @@ const sessionsOf = (history, dateStr) => {
   return Array.isArray(e) ? e : [e];
 };
 const performedSets = (sets) =>
-  (sets || []).filter((s) => (parseFloat(s.weight) > 0) || (parseInt(s.reps, 10) > 0));
+  (sets || []).filter((s) => !s?.warmup && ((parseFloat(s.weight) > 0) || (parseInt(s.reps, 10) > 0)));
 const e1rmOf = (w, r) => {
   const wt = parseFloat(w) || 0;
   const rp = parseInt(r, 10) || 0;
@@ -424,6 +424,21 @@ export function MuscleMap({ recovery }) {
             <Text style={[s.muted, { marginTop: 6 }]}>
               {info.hoursLeft > 0 ? `${Math.ceil(info.hoursLeft)}h until fully recovered (${info.targetHours}h window)` : 'Fully recovered, go hit it'}
             </Text>
+            {info.subItems && info.subItems.length > 0 ? (
+              <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: THEME.border }}>
+                {info.subItems.map((sub) => (
+                  <View key={sub.category} style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}>
+                    <Text style={{ color: THEME.text, fontSize: 11, fontWeight: '700', width: 88 }}>{sub.category}</Text>
+                    <View style={[s.barTrack, { flex: 1, marginTop: 0, marginHorizontal: 8 }]}>
+                      <View style={[s.barFill, { width: `${Math.round((sub.progress || 0) * 100)}%`, backgroundColor: parseHex(sub.color) }]} />
+                    </View>
+                    <Text style={{ color: parseHex(sub.color), fontSize: 11, fontWeight: '700', width: 58, textAlign: 'right' }}>
+                      {sub.hoursLeft <= 0 ? 'Ready' : `${Math.ceil(sub.hoursLeft)}h`}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
           </>
         ) : (
           <Text style={[s.muted, { textAlign: 'center' }]}>Tap a muscle on the body or a chip to see its recovery</Text>
