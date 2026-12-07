@@ -299,7 +299,6 @@ const MAP = {
   base: {
     head: null,
     neutral: [
-      'M 54 150 C 48 168 46 186 46 204 C 50 210 58 210 60 204 C 62 186 64 168 62 152 Z', // forearm
       'M 98 168 L 80 166 C 76 172 74 178 76 186 L 98 186 Z', // hips
       'M 76 262 C 74 286 74 316 78 352 L 90 352 C 94 316 96 286 94 262 Z' // shin
     ]
@@ -310,14 +309,16 @@ const MAP = {
     { cat: 'Core', d: 'M 98 108 L 84 110 C 82 130 84 150 88 166 L 98 170 Z', abs: true },
     { cat: 'Core', d: 'M 82 112 C 76 128 76 150 82 166 L 86 164 C 82 150 82 130 84 112 Z' },
     { cat: 'Biceps', d: 'M 54 106 C 46 112 42 128 44 146 C 46 152 54 152 58 148 C 62 132 62 116 58 106 Z' },
+    { cat: 'Forearms', d: 'M 54 150 C 48 168 46 186 46 204 C 50 210 58 210 60 204 C 62 186 64 168 62 152 Z' },
     { cat: 'Legs', d: 'M 98 188 L 78 186 C 72 210 72 236 76 258 C 82 266 92 266 96 258 C 98 236 100 210 98 188 Z' }
   ],
   back: [
     { cat: 'Back', d: 'M 98 50 L 82 62 C 78 68 84 76 98 84 Z' },
     { cat: 'Shoulders', d: 'M 72 64 C 58 64 48 72 46 86 C 45 96 48 102 54 104 L 68 96 C 74 88 76 74 72 64 Z' },
     { cat: 'Back', d: 'M 98 86 L 82 74 C 72 84 72 108 78 130 C 84 142 92 148 98 150 Z' },
-    { cat: 'Back', d: 'M 98 152 L 84 150 C 82 158 84 164 88 168 L 98 170 Z' },
+    { cat: 'Lower Back', d: 'M 98 152 L 84 150 C 82 158 84 164 88 168 L 98 170 Z' },
     { cat: 'Triceps', d: 'M 54 106 C 46 112 42 128 44 146 C 46 152 54 152 58 148 C 62 132 62 116 58 106 Z' },
+    { cat: 'Forearms', d: 'M 54 150 C 48 168 46 186 46 204 C 50 210 58 210 60 204 C 62 186 64 168 62 152 Z' },
     { cat: 'Legs', d: 'M 98 170 L 80 168 C 74 178 76 192 84 198 C 92 202 98 198 98 196 Z' },
     { cat: 'Legs', d: 'M 96 200 L 78 198 C 74 222 74 244 78 258 C 86 264 94 262 96 254 Z' },
     { cat: 'Legs', d: 'M 78 262 C 72 282 74 306 82 338 L 90 338 C 96 306 98 282 94 262 Z' }
@@ -432,7 +433,7 @@ export function MuscleMap({ recovery }) {
   );
 }
 
-const RECOVERY_ORDER = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Legs', 'Core'];
+const RECOVERY_ORDER = ['Chest', 'Back', 'Lower Back', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Legs', 'Core'];
 
 export function ProfileModal({ visible, onClose, profile, recovery, onThemeChange }) {
   const [themeMsg, setThemeMsg] = useState('');

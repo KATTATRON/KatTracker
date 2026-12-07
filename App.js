@@ -90,7 +90,7 @@ const ROUTINE_COLORS = {
 
 const TIMER_PRESETS = [60, 90, 120, 180, 240];
 const DEFAULT_SETS = 2;
-const RECOVERY_CATEGORIES = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Legs', 'Core'];
+const RECOVERY_CATEGORIES = ['Chest', 'Back', 'Lower Back', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Legs', 'Core'];
 const DEFAULT_RECOVERY_HOURS = RECOVERY_CATEGORIES.reduce((acc, item) => {
   acc[item] = 36;
   return acc;
@@ -5133,7 +5133,7 @@ const buildStyles = () => StyleSheet.create({
     marginTop: 14,
   },
   recoveryLineCategory: {
-    width: 82,
+    width: 90,
     color: THEME.text,
     fontSize: 12,
     fontWeight: '600',
@@ -5216,7 +5216,7 @@ const buildStyles = () => StyleSheet.create({
     marginTop: 12,
   },
   weeklySetsCategory: {
-    width: 82,
+    width: 90,
     color: THEME.text,
     fontSize: 12,
     fontWeight: '600',
