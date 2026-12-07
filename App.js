@@ -258,18 +258,22 @@ const EXERCISE_DICTIONARY = [
 const normalizeExerciseKey = (name = '') =>
   String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
 
-const resolveExerciseCategory = (exerciseName, customMuscles = {}) => {
-  if (!exerciseName) return null;
+const resolveExerciseCategories = (exerciseName, customMuscles = {}) => {
+  if (!exerciseName) return [];
   const key = normalizeExerciseKey(exerciseName);
-  if (customMuscles && customMuscles[key]) return customMuscles[key];
+  const custom = customMuscles && customMuscles[key];
+  if (custom) {
+    if (Array.isArray(custom)) return custom.filter(Boolean);
+    if (typeof custom === 'string') return [custom];
+  }
 
   const exact = EXERCISE_DICTIONARY.find(
     d => d.name.toLowerCase() === exerciseName.toLowerCase()
   );
-  if (exact) return exact.category;
+  if (exact) return [exact.category];
 
   const fuzzy = EXERCISE_DICTIONARY.find(d => normalizeExerciseKey(d.name) === key);
-  if (fuzzy) return fuzzy.category;
+  if (fuzzy) return [fuzzy.category];
 
   // Extra loose aliases for common typos / short names
   const ALIASES = {
@@ -313,8 +317,11 @@ const resolveExerciseCategory = (exerciseName, customMuscles = {}) => {
     abdominalcrunches: 'Core'
   };
 
-  return ALIASES[key] || null;
+  return ALIASES[key] ? [ALIASES[key]] : [];
 };
+
+const resolveExerciseCategory = (exerciseName, customMuscles = {}) =>
+  resolveExerciseCategories(exerciseName, customMuscles)[0] || null;
 
 const getWeekStartDate = (date = new Date()) => {
   const d = new Date(date);
@@ -1026,7 +1033,7 @@ function HorizontalExercisePager({
 
   const isFinishSlide = activeIndex >= exercises.length;
   const currentEx = !isFinishSlide ? exercises[activeIndex] : null;
-  const currentMuscle = currentEx ? resolveExerciseCategory(currentEx.name, customExerciseMuscles) : null;
+  const currentMuscles = currentEx ? resolveExerciseCategories(currentEx.name, customExerciseMuscles) : [];
 
   return (
     <View
@@ -1045,9 +1052,9 @@ function HorizontalExercisePager({
                 ? 'Wrap Up'
                 : `Exercise ${activeIndex + 1} / ${exercises.length}`}
           </Text>
-          {currentMuscle ? (
+          {currentMuscles.length > 0 ? (
             <View style={styles.pagerMuscleBadge}>
-              <Text style={styles.pagerMuscleText}>{currentMuscle}</Text>
+              <Text style={styles.pagerMuscleText}>{currentMuscles.join(' · ')}</Text>
             </View>
           ) : null}
         </View>
@@ -1212,6 +1219,7 @@ export default function App() {
   const [showSpontaneousSuggestions, setShowSpontaneousSuggestions] = useState(false);
   const [addWorkoutExModalVisible, setAddWorkoutExModalVisible] = useState(false);
   const [musclePickerTarget, setMusclePickerTarget] = useState(null);
+  const [musclePickerSelected, setMusclePickerSelected] = useState([]);
 
   const [prModalVisible, setPrModalVisible] = useState(false);
   const [newPrExName, setNewPrExName] = useState('');
@@ -1474,12 +1482,13 @@ export default function App() {
         const sessionTimestamp = entry.timestamp || 0;
         (entry.exercises || []).forEach((ex) => {
           if (!exerciseWasPerformed(ex)) return;
-          const category = resolveExerciseCategory(ex.name, customExerciseMuscles);
-          if (!category || !RECOVERY_CATEGORIES.includes(category)) return;
-          const current = latestCategoryTimestamp[category];
-          if (!current || sessionTimestamp > current) {
-            latestCategoryTimestamp[category] = sessionTimestamp;
-          }
+          resolveExerciseCategories(ex.name, customExerciseMuscles).forEach((category) => {
+            if (!RECOVERY_CATEGORIES.includes(category)) return;
+            const current = latestCategoryTimestamp[category];
+            if (!current || sessionTimestamp > current) {
+              latestCategoryTimestamp[category] = sessionTimestamp;
+            }
+          });
         });
       });
     });
@@ -1536,9 +1545,11 @@ export default function App() {
       sessions.forEach((entry) => {
         (entry.exercises || []).forEach((ex) => {
           if (!exerciseWasPerformed(ex)) return;
-          const category = resolveExerciseCategory(ex.name, customExerciseMuscles);
-          if (!category || !Object.prototype.hasOwnProperty.call(counts, category)) return;
-          counts[category] += getPerformedSets(ex.sets).length;
+          const setCount = getPerformedSets(ex.sets).length;
+          resolveExerciseCategories(ex.name, customExerciseMuscles).forEach((category) => {
+            if (!Object.prototype.hasOwnProperty.call(counts, category)) return;
+            counts[category] += setCount;
+          });
         });
       });
     });
@@ -1658,10 +1669,12 @@ export default function App() {
         (session.exercises || []).forEach((ex) => {
           if (!exerciseWasPerformed(ex)) return;
           totalExercises += 1;
-          const category = resolveExerciseCategory(ex.name, customExerciseMuscles);
-          if (category && Object.prototype.hasOwnProperty.call(setsByMuscle, category)) {
-            setsByMuscle[category] += getPerformedSets(ex.sets).length;
-          }
+          const setCount = getPerformedSets(ex.sets).length;
+          resolveExerciseCategories(ex.name, customExerciseMuscles).forEach((category) => {
+            if (Object.prototype.hasOwnProperty.call(setsByMuscle, category)) {
+              setsByMuscle[category] += setCount;
+            }
+          });
         });
       });
     });
@@ -1818,12 +1831,25 @@ export default function App() {
     }
   };
 
-  const saveCustomExerciseMuscle = (exerciseName, category) => {
+  const saveCustomExerciseMuscle = (exerciseName, categories) => {
     const key = normalizeExerciseKey(exerciseName);
-    if (!key || !category) return;
-    const updated = { ...customExerciseMuscles, [key]: category };
+    const list = Array.isArray(categories) ? categories.filter(Boolean) : (categories ? [categories] : []);
+    if (!key || list.length === 0) return;
+    const updated = { ...customExerciseMuscles, [key]: list };
     setCustomExerciseMuscles(updated);
     saveData(STORAGE_KEYS.CUSTOM_EX_MUSCLES, updated);
+  };
+
+  const openMusclePicker = (target) => {
+    const existing = resolveExerciseCategories(target?.name, customExerciseMuscles);
+    setMusclePickerSelected(existing);
+    setMusclePickerTarget(target);
+  };
+
+  const toggleMusclePickerCategory = (cat) => {
+    setMusclePickerSelected((prev) =>
+      prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
+    );
   };
 
   const commitExerciseToCreator = (exerciseName, setsCount) => {
@@ -1851,9 +1877,9 @@ export default function App() {
     if (!exerciseName) return;
 
     const setsCount = parseInt(exSetsInput, 10) || DEFAULT_SETS;
-    if (!resolveExerciseCategory(exerciseName, customExerciseMuscles)) {
+    if (resolveExerciseCategories(exerciseName, customExerciseMuscles).length === 0) {
       setShowSuggestions(false);
-      setMusclePickerTarget({ name: exerciseName, mode: 'creator', pendingSets: setsCount });
+      openMusclePicker({ name: exerciseName, mode: 'creator', pendingSets: setsCount });
       return;
     }
     commitExerciseToCreator(exerciseName, setsCount);
@@ -1954,20 +1980,21 @@ export default function App() {
     if (!exName) return;
 
     const setsCount = parseInt(spontaneousSetsInput, 10) || DEFAULT_SETS;
-    if (!resolveExerciseCategory(exName, customExerciseMuscles)) {
+    if (resolveExerciseCategories(exName, customExerciseMuscles).length === 0) {
       setShowSpontaneousSuggestions(false);
       setAddWorkoutExModalVisible(false);
-      setMusclePickerTarget({ name: exName, mode: 'workout', pendingSets: setsCount });
+      openMusclePicker({ name: exName, mode: 'workout', pendingSets: setsCount });
       return;
     }
     commitExerciseToActiveWorkout(exName, setsCount);
   };
 
-  const handleConfirmMusclePicker = (category) => {
-    if (!musclePickerTarget) return;
+  const handleConfirmMusclePicker = () => {
+    if (!musclePickerTarget || musclePickerSelected.length === 0) return;
     const { name, mode, pendingSets } = musclePickerTarget;
-    saveCustomExerciseMuscle(name, category);
+    saveCustomExerciseMuscle(name, musclePickerSelected);
     setMusclePickerTarget(null);
+    setMusclePickerSelected([]);
     if (mode === 'creator') {
       commitExerciseToCreator(name, pendingSets || DEFAULT_SETS);
     } else if (mode === 'workout') {
@@ -3781,22 +3808,27 @@ export default function App() {
 
                   <View style={{ marginTop: 10 }}>
                     {r.exercises.map((ex, idx) => {
-                      const muscle = resolveExerciseCategory(ex.name, customExerciseMuscles);
+                      const muscles = resolveExerciseCategories(ex.name, customExerciseMuscles);
                       return (
                         <View key={ex.id || idx} style={styles.routineExRow}>
                           <Text style={[styles.routineExText, { flex: 1 }]}>
                             • {ex.name} ({ex.defaultSets} sets)
                           </Text>
-                          {!muscle ? (
+                          {muscles.length === 0 ? (
                             <TouchableOpacity
                               style={styles.unknownMuscleBtn}
-                              onPress={() => setMusclePickerTarget({ name: ex.name, mode: 'tag' })}
+                              onPress={() => openMusclePicker({ name: ex.name, mode: 'tag' })}
                               activeOpacity={0.75}
                             >
                               <Text style={styles.unknownMuscleBtnText}>!</Text>
                             </TouchableOpacity>
                           ) : (
-                            <Text style={styles.routineExMuscleTag}>{muscle}</Text>
+                            <TouchableOpacity
+                              onPress={() => openMusclePicker({ name: ex.name, mode: 'tag' })}
+                              activeOpacity={0.75}
+                            >
+                              <Text style={styles.routineExMuscleTag}>{muscles.join(' · ')}</Text>
+                            </TouchableOpacity>
                           )}
                         </View>
                       );
@@ -4652,46 +4684,66 @@ export default function App() {
         </View>
       </Modal>
 
-      {/* Muscle group picker for unknown exercises */}
+      {/* Muscle group picker (supports selecting multiple muscle groups) */}
       <Modal
         visible={!!musclePickerTarget}
         animationType="fade"
         transparent
-        onRequestClose={() => setMusclePickerTarget(null)}
+        onRequestClose={() => { setMusclePickerTarget(null); setMusclePickerSelected([]); }}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContainer}>
             <View style={styles.modalHeaderRow}>
-              <Text style={styles.modalTitle}>Tag Muscle Group</Text>
-              <TouchableOpacity onPress={() => setMusclePickerTarget(null)}>
+              <Text style={styles.modalTitle}>Tag Muscle Groups</Text>
+              <TouchableOpacity onPress={() => { setMusclePickerTarget(null); setMusclePickerSelected([]); }}>
                 <Ionicons name="close" size={22} color={THEME.text} />
               </TouchableOpacity>
             </View>
             <Text style={styles.cardMutedText}>
-              Which muscle does{' '}
+              Select one or more muscles that{' '}
               <Text style={{ color: THEME.text, fontWeight: '700' }}>{musclePickerTarget?.name}</Text>
-              {' '}primarily train?
+              {' '}trains:
             </Text>
 
             <View style={styles.muscleChipGrid}>
-              {RECOVERY_CATEGORIES.map((cat) => (
-                <TouchableOpacity
-                  key={cat}
-                  style={styles.muscleChipBtn}
-                  onPress={() => handleConfirmMusclePicker(cat)}
-                  activeOpacity={0.75}
-                >
-                  <Text style={styles.muscleChipText}>{cat}</Text>
-                </TouchableOpacity>
-              ))}
+              {RECOVERY_CATEGORIES.map((cat) => {
+                const selected = musclePickerSelected.includes(cat);
+                return (
+                  <TouchableOpacity
+                    key={cat}
+                    style={[styles.muscleChipBtn, selected && styles.muscleChipBtnSelected]}
+                    onPress={() => toggleMusclePickerCategory(cat)}
+                    activeOpacity={0.75}
+                  >
+                    {selected ? (
+                      <Ionicons name="checkmark" size={14} color="#FFF" style={{ marginRight: 5 }} />
+                    ) : null}
+                    <Text style={[styles.muscleChipText, selected && styles.muscleChipTextSelected]}>{cat}</Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
-            <TouchableOpacity
-              style={[styles.modalBtn, { backgroundColor: THEME.surfaceLight, marginTop: 14, alignSelf: 'flex-end' }]}
-              onPress={() => setMusclePickerTarget(null)}
-            >
-              <Text style={{ color: THEME.text }}>Cancel</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 16 }}>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: THEME.surfaceLight }]}
+                onPress={() => { setMusclePickerTarget(null); setMusclePickerSelected([]); }}
+              >
+                <Text style={{ color: THEME.text }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.modalBtn,
+                  { backgroundColor: THEME.accent, marginLeft: 8, opacity: musclePickerSelected.length === 0 ? 0.45 : 1 }
+                ]}
+                disabled={musclePickerSelected.length === 0}
+                onPress={handleConfirmMusclePicker}
+              >
+                <Text style={{ color: '#FFF', fontWeight: '700' }}>
+                  Save{musclePickerSelected.length > 0 ? ` (${musclePickerSelected.length})` : ''}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>
@@ -6705,6 +6757,8 @@ const buildStyles = () => StyleSheet.create({
     marginHorizontal: -4,
   },
   muscleChipBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: THEME.surfaceLight,
     borderWidth: 1,
     borderColor: THEME.border,
@@ -6713,10 +6767,17 @@ const buildStyles = () => StyleSheet.create({
     paddingHorizontal: 14,
     margin: 4,
   },
+  muscleChipBtnSelected: {
+    backgroundColor: THEME.accent,
+    borderColor: THEME.accent,
+  },
   muscleChipText: {
     color: THEME.text,
     fontSize: 13,
     fontWeight: '700',
+  },
+  muscleChipTextSelected: {
+    color: '#FFF',
   },
 });
 
