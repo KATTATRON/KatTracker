@@ -343,6 +343,55 @@ const STORAGE_KEYS = {
   PHOTO_PROMPT_MONTH: '@kat_tracker_photo_prompt_month_v1'
 };
 
+// In-progress (unsaved) workout draft. Written on every change so a reload,
+// tab discard, or app restart never loses typed sets/reps.
+const ACTIVE_WORKOUT_DRAFT_KEY = 'active_workout_draft';
+const ACTIVE_WORKOUT_DRAFT_VERSION = 1;
+
+const getWebStorage = () => {
+  try {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage;
+    }
+  } catch (e) {
+    // localStorage can throw (e.g. privacy mode) — fall back to AsyncStorage
+  }
+  return null;
+};
+
+// Synchronous on web (localStorage) so nothing is lost if the page is killed right after a change.
+const writeActiveWorkoutDraft = (draft) => {
+  const web = getWebStorage();
+  try {
+    if (draft) {
+      const json = JSON.stringify(draft);
+      if (web) web.setItem(ACTIVE_WORKOUT_DRAFT_KEY, json);
+      else AsyncStorage.setItem(ACTIVE_WORKOUT_DRAFT_KEY, json).catch(() => {});
+    } else if (web) {
+      web.removeItem(ACTIVE_WORKOUT_DRAFT_KEY);
+    } else {
+      AsyncStorage.removeItem(ACTIVE_WORKOUT_DRAFT_KEY).catch(() => {});
+    }
+  } catch (e) {
+    // ignore quota / serialization errors — the draft is best-effort
+  }
+};
+
+const readActiveWorkoutDraft = async () => {
+  try {
+    const web = getWebStorage();
+    const raw = web
+      ? web.getItem(ACTIVE_WORKOUT_DRAFT_KEY)
+      : await AsyncStorage.getItem(ACTIVE_WORKOUT_DRAFT_KEY);
+    if (!raw) return null;
+    const draft = JSON.parse(raw);
+    if (!draft || typeof draft !== 'object' || draft.v !== ACTIVE_WORKOUT_DRAFT_VERSION) return null;
+    return draft;
+  } catch (e) {
+    return null;
+  }
+};
+
 const SLEEP_TARGET_HOURS = 8;
 const DEFAULT_PROTEIN_GOAL = 150;
 const MAX_MONTHLY_PHOTOS = 4;
@@ -959,6 +1008,8 @@ export default function App() {
   const [sessionExtraExercises, setSessionExtraExercises] = useState([]);
   const [workoutStartedAt, setWorkoutStartedAt] = useState(null);
   const [workoutElapsedSeconds, setWorkoutElapsedSeconds] = useState(0);
+  // Routine id the active logs were last initialized for (lets a restored draft survive the init effect)
+  const routineInitIdRef = useRef(null);
 
   const [isSpontaneousMode, setIsSpontaneousMode] = useState(false);
   const [spontaneousExercises, setSpontaneousExercises] = useState([]);
@@ -1163,6 +1214,28 @@ export default function App() {
       }
       if (storedMonthlyPhotos) setMonthlyPhotos(JSON.parse(storedMonthlyPhotos));
       if (storedPhotoPromptMonth) setPhotoPromptMonth(JSON.parse(storedPhotoPromptMonth));
+
+      const draft = await readActiveWorkoutDraft();
+      if (draft) {
+        // Tell the routine-init effect this routine's logs are already populated
+        routineInitIdRef.current = draft.routineId ?? null;
+        setActiveWorkoutLogs(draft.activeWorkoutLogs || {});
+        setImpromptuRoutine(draft.impromptuRoutine || null);
+        setIsGymDayChecked(!!draft.isGymDayChecked);
+        setIsSpontaneousMode(!!draft.isSpontaneousMode);
+        setSpontaneousExercises(Array.isArray(draft.spontaneousExercises) ? draft.spontaneousExercises : []);
+        setSessionExtraExercises(Array.isArray(draft.sessionExtraExercises) ? draft.sessionExtraExercises : []);
+        setIsEditingSavedWorkout(!!draft.isEditingSavedWorkout);
+        setEditingSessionIndex(draft.editingSessionIndex ?? null);
+        setEditingHistoryDate(draft.editingHistoryDate ?? null);
+        setWorkoutNote(draft.workoutNote || '');
+        if (draft.workoutStartedAt) {
+          // Clock is timestamp-based, so it resumes with the real elapsed time
+          setWorkoutStartedAt(draft.workoutStartedAt);
+        } else {
+          setWorkoutElapsedSeconds(parseInt(draft.workoutElapsedSeconds, 10) || 0);
+        }
+      }
     } catch (e) {
       Alert.alert('Error', 'Could not load your saved data.');
     } finally {
@@ -1937,9 +2010,13 @@ export default function App() {
   useEffect(() => {
     if (!currentActiveRoutine || isSpontaneousMode || isEditingSavedWorkout) return;
 
-    setSessionExtraExercises([]);
+    // First init after restoring a draft for this same routine: keep extras + their logs
+    const restoringDraft = routineInitIdRef.current != null && routineInitIdRef.current === currentActiveRoutine.id;
+    routineInitIdRef.current = null;
+
+    if (!restoringDraft) setSessionExtraExercises([]);
     setActiveWorkoutLogs((prev) => {
-      const next = {};
+      const next = restoringDraft ? { ...prev } : {};
       currentActiveRoutine.exercises.forEach((ex) => {
         if (prev[ex.id]?.length) {
           next[ex.id] = prev[ex.id];
@@ -1950,6 +2027,47 @@ export default function App() {
       return next;
     });
   }, [currentActiveRoutine?.id, isSpontaneousMode, isEditingSavedWorkout]);
+
+  // Auto-save the in-progress workout draft on every change. When nothing is in progress
+  // (after Save/Finish, Cancel, or Clear Selection) the draft is removed.
+  const draftElapsedSeconds = workoutStartedAt ? null : workoutElapsedSeconds; // running clock is derived from startedAt
+  useEffect(() => {
+    if (loading) return; // don't overwrite a stored draft before it has been restored
+
+    const hasLoggedValues = Object.values(activeWorkoutLogs || {}).some((sets) => (
+      Array.isArray(sets) && sets.some((s) => s && (String(s.weight ?? '').trim() || String(s.reps ?? '').trim() || s.done))
+    ));
+    const inProgress = isGymDayChecked || isSpontaneousMode || isEditingSavedWorkout || !!impromptuRoutine
+      || !!workoutStartedAt || hasLoggedValues || !!workoutNote.trim()
+      || spontaneousExercises.length > 0 || sessionExtraExercises.length > 0;
+
+    if (!inProgress) {
+      writeActiveWorkoutDraft(null);
+      return;
+    }
+
+    writeActiveWorkoutDraft({
+      v: ACTIVE_WORKOUT_DRAFT_VERSION,
+      savedAt: Date.now(),
+      routineId: currentActiveRoutine?.id ?? null,
+      activeWorkoutLogs,
+      impromptuRoutine,
+      isGymDayChecked,
+      isSpontaneousMode,
+      spontaneousExercises,
+      sessionExtraExercises,
+      isEditingSavedWorkout,
+      editingSessionIndex,
+      editingHistoryDate,
+      workoutNote,
+      workoutStartedAt,
+      workoutElapsedSeconds: draftElapsedSeconds
+    });
+  }, [
+    loading, activeWorkoutLogs, impromptuRoutine, isGymDayChecked, isSpontaneousMode,
+    spontaneousExercises, sessionExtraExercises, isEditingSavedWorkout, editingSessionIndex,
+    editingHistoryDate, workoutNote, workoutStartedAt, draftElapsedSeconds, currentActiveRoutine?.id
+  ]);
 
   const handleUpdateLogCell = (exId, setIndex, field, value) => {
     setActiveWorkoutLogs((prev) => {
@@ -3383,6 +3501,7 @@ export default function App() {
                         style={styles.clearImpromptuBtn}
                         onPress={() => {
                           setImpromptuRoutine(null);
+                          setActiveWorkoutLogs({});
                           resetLiveSessionExtras();
                           haltWorkoutClock(true);
                           setIsGymDayChecked(false);
