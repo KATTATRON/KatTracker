@@ -91,6 +91,14 @@ const ROUTINE_COLORS = {
 const TIMER_PRESETS = [60, 90, 120, 180, 240];
 const DEFAULT_SETS = 2;
 const RECOVERY_CATEGORIES = ['Chest', 'Back', 'Lower Back', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Legs', 'Core'];
+const MUSCLE_SUBGROUPS = {
+  Chest: ['Upper Chest', 'Middle Chest'],
+  Back: ['Lats', 'Traps', 'Rhomboids'],
+  Legs: ['Quads', 'Glutes', 'Adductors', 'Hamstrings', 'Calves'],
+};
+const GENERIC_PARENT_GROUPS = Object.keys(MUSCLE_SUBGROUPS);
+const needsSubgroupTagging = (categories = []) =>
+  !Array.isArray(categories) || categories.length === 0 || categories.some((c) => GENERIC_PARENT_GROUPS.includes(c));
 const DEFAULT_RECOVERY_HOURS = RECOVERY_CATEGORIES.reduce((acc, item) => {
   acc[item] = 36;
   return acc;
@@ -1222,6 +1230,9 @@ export default function App() {
   const [addWorkoutExModalVisible, setAddWorkoutExModalVisible] = useState(false);
   const [musclePickerTarget, setMusclePickerTarget] = useState(null);
   const [musclePickerSelected, setMusclePickerSelected] = useState([]);
+  const [musclePickerExpanded, setMusclePickerExpanded] = useState(null);
+  const [expandedRecoveryGroups, setExpandedRecoveryGroups] = useState({});
+  const [expandedWeeklyGroups, setExpandedWeeklyGroups] = useState({});
 
   const [prModalVisible, setPrModalVisible] = useState(false);
   const [newPrExName, setNewPrExName] = useState('');
@@ -1485,10 +1496,13 @@ export default function App() {
 
   const recoveryMatrix = useMemo(() => {
     const now = Date.now();
-    const latestCategoryTimestamp = RECOVERY_CATEGORIES.reduce((acc, item) => {
-      acc[item] = null;
-      return acc;
-    }, {});
+    const latestCategoryTimestamp = {};
+    RECOVERY_CATEGORIES.forEach((cat) => {
+      latestCategoryTimestamp[cat] = null;
+      (MUSCLE_SUBGROUPS[cat] || []).forEach((sub) => {
+        latestCategoryTimestamp[sub] = null;
+      });
+    });
 
     Object.values(history).forEach((dayEntry) => {
       const daySessions = Array.isArray(dayEntry) ? dayEntry : [dayEntry];
@@ -1497,7 +1511,7 @@ export default function App() {
         (entry.exercises || []).forEach((ex) => {
           if (!exerciseWasPerformed(ex)) return;
           resolveExerciseCategories(ex.name, customExerciseMuscles).forEach((category) => {
-            if (!RECOVERY_CATEGORIES.includes(category)) return;
+            if (!Object.prototype.hasOwnProperty.call(latestCategoryTimestamp, category)) return;
             const current = latestCategoryTimestamp[category];
             if (!current || sessionTimestamp > current) {
               latestCategoryTimestamp[category] = sessionTimestamp;
@@ -1507,9 +1521,7 @@ export default function App() {
       });
     });
 
-    return RECOVERY_CATEGORIES.map((category) => {
-      const targetHours = Math.max(1, parseInt(recoveryWindows[category], 10) || 36);
-      const lastHitTimestamp = latestCategoryTimestamp[category];
+    const buildRecoveryEntry = (label, lastHitTimestamp, targetHours) => {
       const hoursSince = lastHitTimestamp ? (now - lastHitTimestamp) / (1000 * 60 * 60) : Number.POSITIVE_INFINITY;
       const hoursLeft = Math.max(0, targetHours - hoursSince);
       const progress = Math.max(0, Math.min(1, hoursSince / targetHours));
@@ -1524,13 +1536,28 @@ export default function App() {
         color = '#F59E0B';
       }
 
+      return { category: label, status, color, progress, hoursLeft, targetHours };
+    };
+
+    return RECOVERY_CATEGORIES.map((category) => {
+      const targetHours = Math.max(1, parseInt(recoveryWindows[category], 10) || 36);
+      const subs = MUSCLE_SUBGROUPS[category] || [];
+      const subItems = subs.map((sub) =>
+        buildRecoveryEntry(sub, latestCategoryTimestamp[sub], targetHours)
+      );
+
+      // Parent reflects the most recently hit timestamp across itself and all its sub-groups
+      let parentLastHit = latestCategoryTimestamp[category];
+      subs.forEach((sub) => {
+        const ts = latestCategoryTimestamp[sub];
+        if (ts && (!parentLastHit || ts > parentLastHit)) {
+          parentLastHit = ts;
+        }
+      });
+
       return {
-        category,
-        status,
-        color,
-        progress,
-        hoursLeft,
-        targetHours,
+        ...buildRecoveryEntry(category, parentLastHit, targetHours),
+        subItems,
       };
     });
   }, [history, recoveryWindows, customExerciseMuscles]);
@@ -1548,10 +1575,14 @@ export default function App() {
   const weeklySetsMatrix = useMemo(() => {
     const weekStart = getWeekStartDate();
     const weekStartStr = getLocalDateString(weekStart);
-    const counts = RECOVERY_CATEGORIES.reduce((acc, item) => {
-      acc[item] = 0;
-      return acc;
-    }, {});
+    const parentCounts = {};
+    const subCounts = {};
+    RECOVERY_CATEGORIES.forEach((cat) => {
+      parentCounts[cat] = 0;
+      (MUSCLE_SUBGROUPS[cat] || []).forEach((sub) => {
+        subCounts[sub] = 0;
+      });
+    });
 
     Object.keys(history).forEach((dateStr) => {
       if (dateStr < weekStartStr) return;
@@ -1560,28 +1591,52 @@ export default function App() {
         (entry.exercises || []).forEach((ex) => {
           if (!exerciseWasPerformed(ex)) return;
           const setCount = getPerformedSets(ex.sets).length;
+          const hitParents = new Set();
           resolveExerciseCategories(ex.name, customExerciseMuscles).forEach((category) => {
-            if (!Object.prototype.hasOwnProperty.call(counts, category)) return;
-            counts[category] += setCount;
+            if (Object.prototype.hasOwnProperty.call(subCounts, category)) {
+              subCounts[category] += setCount;
+              const parent = GENERIC_PARENT_GROUPS.find((p) => MUSCLE_SUBGROUPS[p].includes(category));
+              if (parent) hitParents.add(parent);
+            } else if (Object.prototype.hasOwnProperty.call(parentCounts, category)) {
+              hitParents.add(category);
+            }
+          });
+          hitParents.forEach((parent) => {
+            parentCounts[parent] += setCount;
           });
         });
       });
     });
 
-    const maxCount = Math.max(1, ...Object.values(counts));
+    const maxCount = Math.max(1, ...Object.values(parentCounts));
+    const maxSubCount = Math.max(1, ...Object.values(subCounts));
+
+    const colorFor = (count, ratio) => {
+      if (count <= 0) return THEME.surfaceRaised;
+      return ratio < 0.35 ? '#F59E0B' : '#22C55E';
+    };
 
     return RECOVERY_CATEGORIES.map((category) => {
-      const count = counts[category] || 0;
+      const count = parentCounts[category] || 0;
       const ratio = count / maxCount;
-      let color = THEME.surfaceRaised;
-      if (count > 0 && ratio < 0.35) color = '#F59E0B';
-      else if (count > 0) color = '#22C55E';
+      const subs = MUSCLE_SUBGROUPS[category] || [];
+      const subItems = subs.map((sub) => {
+        const sc = subCounts[sub] || 0;
+        const sr = sc / maxSubCount;
+        return {
+          category: sub,
+          count: sc,
+          barWidth: Math.max(sc > 0 ? 0.08 : 0, sr),
+          color: colorFor(sc, sr),
+        };
+      });
 
       return {
         category,
         count,
         barWidth: Math.max(count > 0 ? 0.08 : 0, ratio),
-        color
+        color: colorFor(count, ratio),
+        subItems,
       };
     });
   }, [history, customExerciseMuscles]);
@@ -1684,10 +1739,16 @@ export default function App() {
           if (!exerciseWasPerformed(ex)) return;
           totalExercises += 1;
           const setCount = getPerformedSets(ex.sets).length;
+          const hitParents = new Set();
           resolveExerciseCategories(ex.name, customExerciseMuscles).forEach((category) => {
-            if (Object.prototype.hasOwnProperty.call(setsByMuscle, category)) {
-              setsByMuscle[category] += setCount;
+            const parent = GENERIC_PARENT_GROUPS.find((p) => MUSCLE_SUBGROUPS[p].includes(category));
+            const target = parent || category;
+            if (Object.prototype.hasOwnProperty.call(setsByMuscle, target)) {
+              hitParents.add(target);
             }
+          });
+          hitParents.forEach((target) => {
+            setsByMuscle[target] += setCount;
           });
         });
       });
@@ -1858,7 +1919,13 @@ export default function App() {
 
   const openMusclePicker = (target) => {
     const existing = resolveExerciseCategories(target?.name, customExerciseMuscles);
-    setMusclePickerSelected(existing);
+    const specific = existing.filter((c) => !GENERIC_PARENT_GROUPS.includes(c));
+    const firstGeneric = existing.find((c) => GENERIC_PARENT_GROUPS.includes(c));
+    const firstSubParent = specific
+      .map((s) => GENERIC_PARENT_GROUPS.find((p) => MUSCLE_SUBGROUPS[p].includes(s)))
+      .find(Boolean);
+    setMusclePickerSelected(specific);
+    setMusclePickerExpanded(firstGeneric || firstSubParent || null);
     setMusclePickerTarget(target);
   };
 
@@ -1893,7 +1960,7 @@ export default function App() {
     if (!exerciseName) return;
 
     const setsCount = parseInt(exSetsInput, 10) || DEFAULT_SETS;
-    if (resolveExerciseCategories(exerciseName, customExerciseMuscles).length === 0) {
+    if (needsSubgroupTagging(resolveExerciseCategories(exerciseName, customExerciseMuscles))) {
       setShowSuggestions(false);
       openMusclePicker({ name: exerciseName, mode: 'creator', pendingSets: setsCount });
       return;
@@ -1996,7 +2063,7 @@ export default function App() {
     if (!exName) return;
 
     const setsCount = parseInt(spontaneousSetsInput, 10) || DEFAULT_SETS;
-    if (resolveExerciseCategories(exName, customExerciseMuscles).length === 0) {
+    if (needsSubgroupTagging(resolveExerciseCategories(exName, customExerciseMuscles))) {
       setShowSpontaneousSuggestions(false);
       setAddWorkoutExModalVisible(false);
       openMusclePicker({ name: exName, mode: 'workout', pendingSets: setsCount });
@@ -3240,43 +3307,132 @@ export default function App() {
                     </TouchableOpacity>
                   </View>
 
-                  {recoveryMatrix.map((item) => (
-                    <View key={item.category} style={styles.recoveryLineRow}>
-                      <Text style={styles.recoveryLineCategory}>{item.category}</Text>
-                      <View style={styles.recoveryLineBarTrack}>
-                        <View style={[styles.recoveryLineBarFill, { width: `${item.progress * 100}%`, backgroundColor: item.color }]} />
+                  {recoveryMatrix.map((item) => {
+                    const hasSubs = item.subItems && item.subItems.length > 0;
+                    const expanded = !!expandedRecoveryGroups[item.category];
+                    return (
+                      <View key={item.category}>
+                        <TouchableOpacity
+                          activeOpacity={hasSubs ? 0.7 : 1}
+                          disabled={!hasSubs}
+                          onPress={() => hasSubs && setExpandedRecoveryGroups((prev) => ({
+                            ...prev,
+                            [item.category]: !prev[item.category]
+                          }))}
+                          style={styles.recoveryLineRow}
+                        >
+                          <View style={[styles.recoveryLineCategoryWrap]}>
+                            <Text style={styles.recoveryLineCategory}>{item.category}</Text>
+                            {hasSubs ? (
+                              <Ionicons
+                                name={expanded ? 'chevron-down' : 'chevron-forward'}
+                                size={13}
+                                color={THEME.textMuted}
+                                style={{ marginLeft: 3 }}
+                              />
+                            ) : null}
+                          </View>
+                          <View style={styles.recoveryLineBarTrack}>
+                            <View style={[styles.recoveryLineBarFill, { width: `${item.progress * 100}%`, backgroundColor: item.color }]} />
+                          </View>
+                          <View style={styles.recoveryLineRightCol}>
+                            <Text style={[styles.recoveryLineStatus, { color: item.color }]}>{item.status}</Text>
+                            <Text style={styles.recoveryLineTime}>
+                              {item.hoursLeft <= 0 ? '0h left' : `${Math.ceil(item.hoursLeft)}h left`}
+                            </Text>
+                          </View>
+                        </TouchableOpacity>
+
+                        {hasSubs && expanded ? (
+                          <View style={styles.subGroupContainer}>
+                            {item.subItems.map((sub) => (
+                              <View key={sub.category} style={styles.subRecoveryRow}>
+                                <Text style={styles.subCategoryText}>{sub.category}</Text>
+                                <View style={styles.recoveryLineBarTrack}>
+                                  <View style={[styles.recoveryLineBarFill, { width: `${sub.progress * 100}%`, backgroundColor: sub.color }]} />
+                                </View>
+                                <View style={styles.recoveryLineRightCol}>
+                                  <Text style={[styles.recoveryLineStatus, { color: sub.color, fontSize: 12 }]}>{sub.status}</Text>
+                                  <Text style={styles.recoveryLineTime}>
+                                    {sub.hoursLeft <= 0 ? '0h left' : `${Math.ceil(sub.hoursLeft)}h left`}
+                                  </Text>
+                                </View>
+                              </View>
+                            ))}
+                          </View>
+                        ) : null}
                       </View>
-                      <View style={styles.recoveryLineRightCol}>
-                        <Text style={[styles.recoveryLineStatus, { color: item.color }]}>{item.status}</Text>
-                        <Text style={styles.recoveryLineTime}>
-                          {item.hoursLeft <= 0 ? '0h left' : `${Math.ceil(item.hoursLeft)}h left`}
-                        </Text>
-                      </View>
-                    </View>
-                  ))}
+                    );
+                  })}
                 </View>
 
                 <View style={styles.weeklySetsCard}>
                   <Text style={styles.weeklySetsTitle}>Weighted sets this week</Text>
-                  <Text style={styles.weeklySetsHint}>Resets every Monday</Text>
+                  <Text style={styles.weeklySetsHint}>Resets every Monday · Tap Chest, Back or Legs to expand</Text>
 
-                  {weeklySetsMatrix.map((item) => (
-                    <View key={item.category} style={styles.weeklySetsRow}>
-                      <Text style={styles.weeklySetsCategory}>{item.category}</Text>
-                      <View style={styles.weeklySetsBarTrack}>
-                        <View
-                          style={[
-                            styles.weeklySetsBarFill,
-                            {
-                              width: `${item.barWidth * 100}%`,
-                              backgroundColor: item.count > 0 ? item.color : 'transparent'
-                            }
-                          ]}
-                        />
+                  {weeklySetsMatrix.map((item) => {
+                    const hasSubs = item.subItems && item.subItems.length > 0;
+                    const expanded = !!expandedWeeklyGroups[item.category];
+                    return (
+                      <View key={item.category}>
+                        <TouchableOpacity
+                          activeOpacity={hasSubs ? 0.7 : 1}
+                          disabled={!hasSubs}
+                          onPress={() => hasSubs && setExpandedWeeklyGroups((prev) => ({
+                            ...prev,
+                            [item.category]: !prev[item.category]
+                          }))}
+                          style={styles.weeklySetsRow}
+                        >
+                          <View style={styles.recoveryLineCategoryWrap}>
+                            <Text style={styles.weeklySetsCategory}>{item.category}</Text>
+                            {hasSubs ? (
+                              <Ionicons
+                                name={expanded ? 'chevron-down' : 'chevron-forward'}
+                                size={13}
+                                color={THEME.textMuted}
+                                style={{ marginLeft: 3 }}
+                              />
+                            ) : null}
+                          </View>
+                          <View style={styles.weeklySetsBarTrack}>
+                            <View
+                              style={[
+                                styles.weeklySetsBarFill,
+                                {
+                                  width: `${item.barWidth * 100}%`,
+                                  backgroundColor: item.count > 0 ? item.color : 'transparent'
+                                }
+                              ]}
+                            />
+                          </View>
+                          <Text style={styles.weeklySetsCount}>{item.count}</Text>
+                        </TouchableOpacity>
+
+                        {hasSubs && expanded ? (
+                          <View style={styles.subGroupContainer}>
+                            {item.subItems.map((sub) => (
+                              <View key={sub.category} style={styles.subWeeklyRow}>
+                                <Text style={styles.subCategoryText}>{sub.category}</Text>
+                                <View style={styles.weeklySetsBarTrack}>
+                                  <View
+                                    style={[
+                                      styles.weeklySetsBarFill,
+                                      {
+                                        width: `${sub.barWidth * 100}%`,
+                                        backgroundColor: sub.count > 0 ? sub.color : 'transparent'
+                                      }
+                                    ]}
+                                  />
+                                </View>
+                                <Text style={[styles.weeklySetsCount, { fontSize: 13 }]}>{sub.count}</Text>
+                              </View>
+                            ))}
+                          </View>
+                        ) : null}
                       </View>
-                      <Text style={styles.weeklySetsCount}>{item.count}</Text>
-                    </View>
-                  ))}
+                    );
+                  })}
                 </View>
               </>
             ) : isSpontaneousMode ? (
@@ -3529,12 +3685,13 @@ export default function App() {
                   <View style={{ marginTop: 10 }}>
                     {r.exercises.map((ex, idx) => {
                       const muscles = resolveExerciseCategories(ex.name, customExerciseMuscles);
+                      const needsTag = needsSubgroupTagging(muscles);
                       return (
                         <View key={ex.id || idx} style={styles.routineExRow}>
                           <Text style={[styles.routineExText, { flex: 1 }]}>
                             • {ex.name} ({ex.defaultSets} sets)
                           </Text>
-                          {muscles.length === 0 ? (
+                          {needsTag ? (
                             <TouchableOpacity
                               style={styles.unknownMuscleBtn}
                               onPress={() => openMusclePicker({ name: ex.name, mode: 'tag' })}
@@ -4415,18 +4572,18 @@ export default function App() {
         </View>
       </Modal>
 
-      {/* Muscle group picker (supports selecting multiple muscle groups) */}
+      {/* Muscle group picker (supports sub-groups for Chest/Back/Legs and multiple selections) */}
       <Modal
         visible={!!musclePickerTarget}
         animationType="fade"
         transparent
-        onRequestClose={() => { setMusclePickerTarget(null); setMusclePickerSelected([]); }}
+        onRequestClose={() => { setMusclePickerTarget(null); setMusclePickerSelected([]); setMusclePickerExpanded(null); }}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
+          <View style={[styles.modalContainer, { maxHeight: '86%' }]}>
             <View style={styles.modalHeaderRow}>
               <Text style={styles.modalTitle}>Tag Muscle Groups</Text>
-              <TouchableOpacity onPress={() => { setMusclePickerTarget(null); setMusclePickerSelected([]); }}>
+              <TouchableOpacity onPress={() => { setMusclePickerTarget(null); setMusclePickerSelected([]); setMusclePickerExpanded(null); }}>
                 <Ionicons name="close" size={22} color={THEME.text} />
               </TouchableOpacity>
             </View>
@@ -4436,29 +4593,93 @@ export default function App() {
               {' '}trains:
             </Text>
 
-            <View style={styles.muscleChipGrid}>
-              {RECOVERY_CATEGORIES.map((cat) => {
-                const selected = musclePickerSelected.includes(cat);
-                return (
-                  <TouchableOpacity
-                    key={cat}
-                    style={[styles.muscleChipBtn, selected && styles.muscleChipBtnSelected]}
-                    onPress={() => toggleMusclePickerCategory(cat)}
-                    activeOpacity={0.75}
-                  >
-                    {selected ? (
-                      <Ionicons name="checkmark" size={14} color="#FFF" style={{ marginRight: 5 }} />
-                    ) : null}
-                    <Text style={[styles.muscleChipText, selected && styles.muscleChipTextSelected]}>{cat}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            <ScrollView style={{ marginTop: 10 }} showsVerticalScrollIndicator={false}>
+              <View style={styles.muscleChipGrid}>
+                {RECOVERY_CATEGORIES.map((cat) => {
+                  const subs = MUSCLE_SUBGROUPS[cat];
+                  if (subs) {
+                    const subSelectedCount = subs.filter((s) => musclePickerSelected.includes(s)).length;
+                    const isExpanded = musclePickerExpanded === cat;
+                    const hasAny = subSelectedCount > 0;
+                    return (
+                      <TouchableOpacity
+                        key={cat}
+                        style={[
+                          styles.muscleChipBtn,
+                          hasAny && styles.muscleChipBtnHasSubs,
+                          isExpanded && styles.muscleChipBtnExpanded
+                        ]}
+                        onPress={() => setMusclePickerExpanded(isExpanded ? null : cat)}
+                        activeOpacity={0.75}
+                      >
+                        <Text style={[styles.muscleChipText, (hasAny || isExpanded) && { color: THEME.text }]}>
+                          {cat}{subSelectedCount > 0 ? ` (${subSelectedCount})` : ''}
+                        </Text>
+                        <Ionicons
+                          name={isExpanded ? 'chevron-down' : 'chevron-forward'}
+                          size={14}
+                          color={isExpanded ? THEME.accent : THEME.textMuted}
+                          style={{ marginLeft: 5 }}
+                        />
+                      </TouchableOpacity>
+                    );
+                  }
 
-            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 16 }}>
+                  const selected = musclePickerSelected.includes(cat);
+                  return (
+                    <TouchableOpacity
+                      key={cat}
+                      style={[styles.muscleChipBtn, selected && styles.muscleChipBtnSelected]}
+                      onPress={() => toggleMusclePickerCategory(cat)}
+                      activeOpacity={0.75}
+                    >
+                      {selected ? (
+                        <Ionicons name="checkmark" size={14} color="#FFF" style={{ marginRight: 5 }} />
+                      ) : null}
+                      <Text style={[styles.muscleChipText, selected && styles.muscleChipTextSelected]}>{cat}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {musclePickerExpanded && MUSCLE_SUBGROUPS[musclePickerExpanded] ? (
+                <View style={styles.subMusclePanel}>
+                  <Text style={styles.subMusclePanelTitle}>
+                    {musclePickerExpanded} — pick 1 or more:
+                  </Text>
+                  <View style={[styles.muscleChipGrid, { marginTop: 6 }]}>
+                    {MUSCLE_SUBGROUPS[musclePickerExpanded].map((sub) => {
+                      const selected = musclePickerSelected.includes(sub);
+                      return (
+                        <TouchableOpacity
+                          key={sub}
+                          style={[styles.muscleChipBtn, selected && styles.muscleChipBtnSelected]}
+                          onPress={() => toggleMusclePickerCategory(sub)}
+                          activeOpacity={0.75}
+                        >
+                          {selected ? (
+                            <Ionicons name="checkmark" size={14} color="#FFF" style={{ marginRight: 5 }} />
+                          ) : null}
+                          <Text style={[styles.muscleChipText, selected && styles.muscleChipTextSelected]}>{sub}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
+
+              {musclePickerSelected.length > 0 ? (
+                <View style={styles.selectedSummaryBox}>
+                  <Text style={styles.selectedSummaryLabel}>Selected:</Text>
+                  <Text style={styles.selectedSummaryText}>{musclePickerSelected.join(' · ')}</Text>
+                </View>
+              ) : null}
+            </ScrollView>
+
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 14 }}>
               <TouchableOpacity
                 style={[styles.modalBtn, { backgroundColor: THEME.surfaceLight }]}
-                onPress={() => { setMusclePickerTarget(null); setMusclePickerSelected([]); }}
+                onPress={() => { setMusclePickerTarget(null); setMusclePickerSelected([]); setMusclePickerExpanded(null); }}
               >
                 <Text style={{ color: THEME.text }}>Cancel</Text>
               </TouchableOpacity>
@@ -4885,8 +5106,12 @@ const buildStyles = () => StyleSheet.create({
     alignItems: 'center',
     marginTop: 14,
   },
+  recoveryLineCategoryWrap: {
+    width: 96,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   recoveryLineCategory: {
-    width: 90,
     color: THEME.text,
     fontSize: 12,
     fontWeight: '600',
@@ -4969,9 +5194,31 @@ const buildStyles = () => StyleSheet.create({
     marginTop: 12,
   },
   weeklySetsCategory: {
-    width: 90,
     color: THEME.text,
     fontSize: 12,
+    fontWeight: '600',
+  },
+  subGroupContainer: {
+    marginTop: 8,
+    marginLeft: 10,
+    paddingLeft: 10,
+    borderLeftWidth: 2,
+    borderLeftColor: THEME.border,
+  },
+  subRecoveryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 5,
+  },
+  subWeeklyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 5,
+  },
+  subCategoryText: {
+    width: 84,
+    color: THEME.textMuted,
+    fontSize: 11,
     fontWeight: '600',
   },
   weeklySetsBarTrack: {
@@ -6483,6 +6730,13 @@ const buildStyles = () => StyleSheet.create({
     backgroundColor: THEME.accent,
     borderColor: THEME.accent,
   },
+  muscleChipBtnHasSubs: {
+    borderColor: THEME.accent,
+    backgroundColor: THEME.accentMuted,
+  },
+  muscleChipBtnExpanded: {
+    borderColor: THEME.accent,
+  },
   muscleChipText: {
     color: THEME.text,
     fontSize: 13,
@@ -6490,6 +6744,40 @@ const buildStyles = () => StyleSheet.create({
   },
   muscleChipTextSelected: {
     color: '#FFF',
+  },
+  subMusclePanel: {
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: THEME.background,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  subMusclePanelTitle: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  selectedSummaryBox: {
+    marginTop: 12,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  selectedSummaryLabel: {
+    color: THEME.textMuted,
+    fontSize: 10,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  selectedSummaryText: {
+    color: THEME.text,
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: 3,
   },
 });
 
