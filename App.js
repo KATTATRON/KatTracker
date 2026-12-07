@@ -781,6 +781,26 @@ const getWeeklyStats = (historyObj, weeks = 8) => {
   return buckets;
 };
 
+// Isolated 1-second clock text so ticking doesn't re-render the whole App
+function LiveWorkoutClock({ startedAt, pausedSeconds = 0, prefix = '', style }) {
+  const [secs, setSecs] = useState(() =>
+    startedAt ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : Math.max(0, Math.floor(pausedSeconds || 0))
+  );
+
+  useEffect(() => {
+    if (!startedAt) {
+      setSecs(Math.max(0, Math.floor(pausedSeconds || 0)));
+      return undefined;
+    }
+    const tick = () => setSecs(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [startedAt, pausedSeconds]);
+
+  return <Text style={style}>{prefix}{formatWorkoutClock(secs)}</Text>;
+}
+
 // Spring "pop" when a set gets checked off
 function PopIcon({ active, children }) {
   const scale = useRef(new Animated.Value(1)).current;
@@ -1339,15 +1359,11 @@ export default function App() {
     return () => clearTimeout(id);
   }, [timerActive, timerSeconds]);
 
-  useEffect(() => {
-    if (!workoutStartedAt) return undefined;
-    const tick = () => {
-      setWorkoutElapsedSeconds(Math.max(0, Math.floor((Date.now() - workoutStartedAt) / 1000)));
-    };
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [workoutStartedAt]);
+  const getLiveWorkoutSeconds = () => (
+    workoutStartedAt
+      ? Math.max(0, Math.floor((Date.now() - workoutStartedAt) / 1000))
+      : workoutElapsedSeconds
+  );
 
   useEffect(() => {
     loadData();
@@ -1396,21 +1412,41 @@ export default function App() {
 
   const loadData = async () => {
     try {
-      const storedRoutines = await AsyncStorage.getItem(STORAGE_KEYS.ROUTINES);
-      const storedSchedule = await AsyncStorage.getItem(STORAGE_KEYS.SCHEDULE);
-      const storedHistory = await AsyncStorage.getItem(STORAGE_KEYS.HISTORY);
-      const storedCustomEx = await AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_EX_POOL);
-      const storedCustomMuscles = await AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_EX_MUSCLES);
-      const storedPrs = await AsyncStorage.getItem(STORAGE_KEYS.PRS);
-      const storedRecoveryWindows = await AsyncStorage.getItem(STORAGE_KEYS.RECOVERY_WINDOWS);
-      const storedSupplements = await AsyncStorage.getItem(STORAGE_KEYS.SUPPLEMENTS);
-      const storedSupplementLog = await AsyncStorage.getItem(STORAGE_KEYS.SUPPLEMENT_LOG);
-      const storedSleepLog = await AsyncStorage.getItem(STORAGE_KEYS.SLEEP_LOG);
-      const storedWeightLog = await AsyncStorage.getItem(STORAGE_KEYS.WEIGHT_LOG);
-      const storedProteinGoal = await AsyncStorage.getItem(STORAGE_KEYS.PROTEIN_GOAL);
-      const storedProteinLog = await AsyncStorage.getItem(STORAGE_KEYS.PROTEIN_LOG);
-      const storedMonthlyPhotos = await AsyncStorage.getItem(STORAGE_KEYS.MONTHLY_PHOTOS);
-      const storedPhotoPromptMonth = await AsyncStorage.getItem(STORAGE_KEYS.PHOTO_PROMPT_MONTH);
+      const [
+        storedRoutines,
+        storedSchedule,
+        storedHistory,
+        storedCustomEx,
+        storedCustomMuscles,
+        storedPrs,
+        storedRecoveryWindows,
+        storedSupplements,
+        storedSupplementLog,
+        storedSleepLog,
+        storedWeightLog,
+        storedProteinGoal,
+        storedProteinLog,
+        storedMonthlyPhotos,
+        storedPhotoPromptMonth,
+        draft
+      ] = await Promise.all([
+        AsyncStorage.getItem(STORAGE_KEYS.ROUTINES),
+        AsyncStorage.getItem(STORAGE_KEYS.SCHEDULE),
+        AsyncStorage.getItem(STORAGE_KEYS.HISTORY),
+        AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_EX_POOL),
+        AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_EX_MUSCLES),
+        AsyncStorage.getItem(STORAGE_KEYS.PRS),
+        AsyncStorage.getItem(STORAGE_KEYS.RECOVERY_WINDOWS),
+        AsyncStorage.getItem(STORAGE_KEYS.SUPPLEMENTS),
+        AsyncStorage.getItem(STORAGE_KEYS.SUPPLEMENT_LOG),
+        AsyncStorage.getItem(STORAGE_KEYS.SLEEP_LOG),
+        AsyncStorage.getItem(STORAGE_KEYS.WEIGHT_LOG),
+        AsyncStorage.getItem(STORAGE_KEYS.PROTEIN_GOAL),
+        AsyncStorage.getItem(STORAGE_KEYS.PROTEIN_LOG),
+        AsyncStorage.getItem(STORAGE_KEYS.MONTHLY_PHOTOS),
+        AsyncStorage.getItem(STORAGE_KEYS.PHOTO_PROMPT_MONTH),
+        readActiveWorkoutDraft()
+      ]);
 
       if (storedRoutines) setRoutines(JSON.parse(storedRoutines));
       const currentWeekKey = getLocalDateString(getWeekStartDate());
@@ -1463,7 +1499,6 @@ export default function App() {
       if (storedMonthlyPhotos) setMonthlyPhotos(JSON.parse(storedMonthlyPhotos));
       if (storedPhotoPromptMonth) setPhotoPromptMonth(JSON.parse(storedPhotoPromptMonth));
 
-      const draft = await readActiveWorkoutDraft();
       if (draft) {
         // Tell the routine-init effect this routine's logs are already populated
         routineInitIdRef.current = draft.routineId ?? null;
@@ -1821,11 +1856,16 @@ export default function App() {
     };
   }, [history, sleepLog, proteinLog, proteinGoal, weightLog, customExerciseMuscles]);
 
+  const prevPerfCache = useMemo(() => ({}), [history]);
   const getPreviousPerformance = useCallback((exerciseName, currentDateStr) => {
+    const cacheKey = `${(exerciseName || '').toLowerCase()}::${currentDateStr}`;
+    if (cacheKey in prevPerfCache) return prevPerfCache[cacheKey];
+
     const sortedDates = Object.keys(history)
       .filter(d => d < currentDateStr)
       .sort((a, b) => (a < b ? 1 : -1));
 
+    let result = null;
     for (const d of sortedDates) {
       const sessions = getSessionsForDate(history, d);
       for (let i = sessions.length - 1; i >= 0; i -= 1) {
@@ -1834,12 +1874,15 @@ export default function App() {
           e => e.name.toLowerCase() === exerciseName.toLowerCase()
         );
         if (foundEx && exerciseWasPerformed(foundEx)) {
-          return getPerformedSets(foundEx.sets);
+          result = getPerformedSets(foundEx.sets);
+          break;
         }
       }
+      if (result) break;
     }
-    return null;
-  }, [history]);
+    prevPerfCache[cacheKey] = result;
+    return result;
+  }, [history, prevPerfCache]);
 
   const handleMoveExerciseInCreator = (index, direction) => {
     const targetIndex = index + direction;
@@ -1997,8 +2040,12 @@ export default function App() {
   };
 
   const haltWorkoutClock = (reset = true) => {
+    if (reset) {
+      setWorkoutElapsedSeconds(0);
+    } else {
+      setWorkoutElapsedSeconds(getLiveWorkoutSeconds());
+    }
     setWorkoutStartedAt(null);
-    if (reset) setWorkoutElapsedSeconds(0);
   };
 
   const resetLiveSessionExtras = () => {
@@ -2137,6 +2184,7 @@ export default function App() {
       ? existingSessions[editingSessionIndex]
       : null;
 
+    const liveSecs = getLiveWorkoutSeconds();
     const newSession = {
       routineName,
       color,
@@ -2144,11 +2192,11 @@ export default function App() {
       timestamp: Date.now(),
       note: workoutNote.trim(),
       durationSeconds: isEditingSavedWorkout
-        ? (existingForEdit?.durationSeconds ?? workoutElapsedSeconds)
-        : workoutElapsedSeconds,
+        ? (existingForEdit?.durationSeconds ?? liveSecs)
+        : liveSecs,
       startedAt: isEditingSavedWorkout
         ? existingForEdit?.startedAt
-        : (workoutStartedAt || (Date.now() - (workoutElapsedSeconds * 1000)))
+        : (workoutStartedAt || (Date.now() - (liveSecs * 1000)))
     };
 
     let nextSessions;
@@ -3170,9 +3218,12 @@ export default function App() {
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={styles.headerSubtitle}>{todayStr}</Text>
           {(workoutStartedAt || ((isSpontaneousMode || isGymDayChecked) && workoutElapsedSeconds > 0)) ? (
-            <Text style={styles.headerWorkoutTime}>
-              {workoutStartedAt ? '● ' : ''}{formatWorkoutClock(workoutElapsedSeconds)}
-            </Text>
+            <LiveWorkoutClock
+              startedAt={workoutStartedAt}
+              pausedSeconds={workoutElapsedSeconds}
+              prefix={workoutStartedAt ? '● ' : ''}
+              style={styles.headerWorkoutTime}
+            />
           ) : null}
         </View>
       </View>
