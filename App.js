@@ -334,6 +334,9 @@ const getWeekStartDate = (date = new Date()) => {
 
 const BASE_EXERCISE_POOL = EXERCISE_DICTIONARY.map(e => e.name);
 const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const emptyWeekSchedule = () => ({
+  Monday: null, Tuesday: null, Wednesday: null, Thursday: null, Friday: null, Saturday: null, Sunday: null
+});
 
 const STORAGE_KEYS = {
   ROUTINES: '@kat_tracker_routines_v3',
@@ -910,11 +913,11 @@ function ExerciseSetLogger({
         </TouchableOpacity>
       ) : null}
 
-      <View style={[styles.logMetricsRowHeader, { marginBottom: 4, marginTop: 8 }]}>
-        <Text style={[styles.columnLabel, { width: 35, textAlign: 'left' }]}>Set</Text>
+      <View style={[styles.logMetricsRowHeader, { marginBottom: 6, marginTop: 10 }]}>
+        <Text style={[styles.columnLabel, { width: 46, textAlign: 'left' }]}>Set</Text>
         <Text style={[styles.columnLabel, { flex: 1, marginRight: 8 }]}>KG Weight</Text>
         <Text style={[styles.columnLabel, { flex: 1, marginRight: 8 }]}>Reps Done</Text>
-        <Text style={[styles.columnLabel, { width: 35 }]}>Timer</Text>
+        <Text style={[styles.columnLabel, { width: 40 }]}>Timer</Text>
       </View>
 
       {Array.from({ length: rowCount }).map((_, setIndex) => {
@@ -922,14 +925,14 @@ function ExerciseSetLogger({
         const past = pastSets?.[setIndex];
         return (
           <View key={setIndex}>
-            <View style={[styles.logMetricsRowHeader, { marginBottom: 4 }, isSetDone && styles.rowCompletedHighlight]}>
+            <View style={[styles.logMetricsRowHeader, { marginBottom: 8 }, isSetDone && styles.rowCompletedHighlight]}>
               <TouchableOpacity
                 style={[styles.setCheckBtn, isSetDone && styles.setCheckBtnActive]}
                 onPress={() => handleToggle(setIndex)}
               >
                 {isSetDone ? (
                   <PopIcon active={isSetDone}>
-                    <Ionicons name="checkmark-sharp" size={14} color={THEME.text} />
+                    <Ionicons name="checkmark-sharp" size={16} color={THEME.text} />
                   </PopIcon>
                 ) : (
                   <Text style={styles.setCheckText}>{setIndex + 1}</Text>
@@ -939,7 +942,7 @@ function ExerciseSetLogger({
                 <TextInput
                   style={[styles.logInputCompact, isSetDone && styles.logInputDisabled]}
                   placeholder="0.0"
-                  placeholderTextColor="#555"
+                  placeholderTextColor={THEME.textMuted}
                   keyboardType="decimal-pad"
                   editable={!isSetDone}
                   value={sets?.[setIndex]?.weight || ''}
@@ -950,7 +953,7 @@ function ExerciseSetLogger({
                 <TextInput
                   style={[styles.logInputCompact, isSetDone && styles.logInputDisabled]}
                   placeholder="0"
-                  placeholderTextColor="#555"
+                  placeholderTextColor={THEME.textMuted}
                   keyboardType="numeric"
                   editable={!isSetDone}
                   value={sets?.[setIndex]?.reps || ''}
@@ -961,7 +964,7 @@ function ExerciseSetLogger({
                 <View style={styles.prBadge}><Text style={styles.prBadgeText}>PR</Text></View>
               ) : (
                 <TouchableOpacity style={styles.timerTriggerBtn} onPress={onTriggerTimer}>
-                  <Ionicons name="stopwatch-outline" size={16} color={THEME.accent} />
+                  <Ionicons name="stopwatch-outline" size={20} color={THEME.accent} />
                 </TouchableOpacity>
               )}
             </View>
@@ -1077,7 +1080,7 @@ function HorizontalExercisePager({
       </View>
 
       {totalPages > 1 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pagerDotsRow} contentContainerStyle={{ alignItems: 'center' }}>
+        <View style={styles.pagerDotsRow}>
           {exercises.map((ex, i) => {
             const sets = activeWorkoutLogs?.[ex.id] || [];
             const allDone = sets.length > 0 && sets.every((s) => s.done);
@@ -1106,7 +1109,7 @@ function HorizontalExercisePager({
           >
             <Ionicons name="checkmark-done" size={12} color={isFinishSlide ? '#FFF' : THEME.textMuted} />
           </TouchableOpacity>
-        </ScrollView>
+        </View>
       ) : null}
 
       <ScrollView
@@ -1185,9 +1188,8 @@ export default function App() {
   const [todayPane, setTodayPane] = useState('workout'); // 'workout' | 'stats'
   const [historyPane, setHistoryPane] = useState('log'); // 'log' | 'prs'
   const [routines, setRoutines] = useState([]);
-  const [schedule, setSchedule] = useState({
-    Monday: null, Tuesday: null, Wednesday: null, Thursday: null, Friday: null, Saturday: null, Sunday: null
-  });
+  const [schedule, setSchedule] = useState(emptyWeekSchedule);
+  const [scheduleWeekStart, setScheduleWeekStart] = useState(() => getLocalDateString(getWeekStartDate()));
   const [history, setHistory] = useState({});
   const [customExercisePool, setCustomExercisePool] = useState([]);
   const [customExerciseMuscles, setCustomExerciseMuscles] = useState({});
@@ -1378,7 +1380,19 @@ export default function App() {
       const storedPhotoPromptMonth = await AsyncStorage.getItem(STORAGE_KEYS.PHOTO_PROMPT_MONTH);
 
       if (storedRoutines) setRoutines(JSON.parse(storedRoutines));
-      if (storedSchedule) setSchedule(JSON.parse(storedSchedule));
+      const currentWeekKey = getLocalDateString(getWeekStartDate());
+      if (storedSchedule) {
+        const parsedSched = JSON.parse(storedSchedule);
+        if (parsedSched && parsedSched.weekStart === currentWeekKey && parsedSched.days) {
+          setSchedule({ ...emptyWeekSchedule(), ...parsedSched.days });
+          setScheduleWeekStart(currentWeekKey);
+        } else {
+          const fresh = emptyWeekSchedule();
+          setSchedule(fresh);
+          setScheduleWeekStart(currentWeekKey);
+          saveData(STORAGE_KEYS.SCHEDULE, { weekStart: currentWeekKey, days: fresh });
+        }
+      }
       if (storedHistory) setHistory(JSON.parse(storedHistory));
       if (storedCustomEx) setCustomExercisePool(JSON.parse(storedCustomEx));
       if (storedCustomMuscles) setCustomExerciseMuscles(JSON.parse(storedCustomMuscles));
@@ -1817,7 +1831,9 @@ export default function App() {
         if (updatedSchedule[day] === id) updatedSchedule[day] = null;
       });
       setSchedule(updatedSchedule);
-      saveData(STORAGE_KEYS.SCHEDULE, updatedSchedule);
+      const weekKey = getLocalDateString(getWeekStartDate());
+      setScheduleWeekStart(weekKey);
+      saveData(STORAGE_KEYS.SCHEDULE, { weekStart: weekKey, days: updatedSchedule });
       if (impromptuRoutine?.id === id) setImpromptuRoutine(null);
     };
 
@@ -2257,11 +2273,24 @@ export default function App() {
     saveData(STORAGE_KEYS.PRS, updated);
   };
 
+  useEffect(() => {
+    if (loading) return;
+    const currentWeekKey = getLocalDateString(getWeekStartDate());
+    if (scheduleWeekStart !== currentWeekKey) {
+      const fresh = emptyWeekSchedule();
+      setSchedule(fresh);
+      setScheduleWeekStart(currentWeekKey);
+      saveData(STORAGE_KEYS.SCHEDULE, { weekStart: currentWeekKey, days: fresh });
+    }
+  }, [loading, todayStr, scheduleWeekStart]);
+
   const handleAssignSchedule = (routineId) => {
     if (!selectedScheduleDay) return;
+    const weekKey = getLocalDateString(getWeekStartDate());
     const updated = { ...schedule, [selectedScheduleDay]: routineId };
     setSchedule(updated);
-    saveData(STORAGE_KEYS.SCHEDULE, updated);
+    setScheduleWeekStart(weekKey);
+    saveData(STORAGE_KEYS.SCHEDULE, { weekStart: weekKey, days: updated });
     setSchedulerModalVisible(false);
     setSelectedScheduleDay(null);
   };
@@ -3842,15 +3871,26 @@ export default function App() {
 
         {currentTab === 'schedule' && (
           <View>
-            <Text style={styles.viewTitle}>Weekly Schedule</Text>
+            <Text style={[styles.viewTitle, { marginBottom: 4 }]}>This Week</Text>
+            <Text style={[styles.cardMutedText, { marginBottom: 14 }]}>
+              Week of {scheduleWeekStart} · Resets every Monday
+            </Text>
             {DAYS_OF_WEEK.map(day => {
               const assignedRoutineId = schedule[day];
               const routine = routines.find(r => r.id === assignedRoutineId);
+              const isToday = day === getTodayDayName();
               return (
-                <View key={day} style={styles.scheduleRowCard}>
+                <View key={day} style={[styles.scheduleRowCard, isToday && { borderColor: THEME.accent }]}>
                   <View>
-                    <Text style={styles.dayText}>{day}</Text>
-                    <Text style={{ color: routine ? routine.color : THEME.textMuted, fontSize: 13, fontWeight: '600' }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <Text style={styles.dayText}>{day}</Text>
+                      {isToday ? (
+                        <Text style={{ color: THEME.accent, fontSize: 10, fontWeight: '800', marginLeft: 8, letterSpacing: 0.6 }}>
+                          TODAY
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Text style={{ color: routine ? routine.color : THEME.textMuted, fontSize: 13, fontWeight: '600', marginTop: 2 }}>
                       {routine ? routine.name : 'Rest / Unassigned'}
                     </Text>
                   </View>
@@ -5009,7 +5049,7 @@ export default function App() {
         </View>
       </Modal>
 
-      <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+      <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, Platform.OS === 'web' ? 18 : 12) }]}>
         <TouchableOpacity style={styles.tabItem} onPress={() => setCurrentTab('today')}>
           <Ionicons name="today" size={20} color={currentTab === 'today' ? THEME.accent : THEME.textMuted} />
           <Text style={[styles.tabLabel, currentTab === 'today' && styles.tabLabelActive]}>Today</Text>
@@ -5716,11 +5756,11 @@ const buildStyles = () => StyleSheet.create({
   noteInput: {
     backgroundColor: THEME.surfaceLight,
     color: THEME.text,
-    borderRadius: 8,
+    borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
-    minHeight: 72,
+    minHeight: 50,
     textAlignVertical: 'top',
     borderWidth: 1,
     borderColor: THEME.border,
@@ -5793,9 +5833,9 @@ const buildStyles = () => StyleSheet.create({
     marginTop: 2,
   },
   scrollContainer: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 120,
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 112,
   },
   viewTitle: {
     color: THEME.text,
@@ -6118,34 +6158,34 @@ const buildStyles = () => StyleSheet.create({
     borderRadius: 6,
   },
   exerciseLogBlock: {
-    marginBottom: 16,
+    marginBottom: 8,
   },
   exerciseLogName: {
     color: THEME.text,
-    fontWeight: '700',
-    fontSize: 14,
+    fontWeight: '800',
+    fontSize: 18,
     marginBottom: 8,
   },
   prevHint: {
     color: THEME.textMuted,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 4,
   },
   prevSetLine: {
     color: THEME.textMuted,
-    fontSize: 10,
-    marginLeft: 43,
-    marginBottom: 6,
+    fontSize: 11,
+    marginLeft: 46,
+    marginBottom: 8,
   },
   setAdjustBtn: {
-    width: 26,
-    height: 26,
+    width: 32,
+    height: 32,
     borderWidth: 1,
     borderColor: THEME.border,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: THEME.surfaceLight,
-    borderRadius: 12,
+    borderRadius: 8,
   },
   logMetricsRowHeader: {
     flexDirection: 'row',
@@ -6154,17 +6194,19 @@ const buildStyles = () => StyleSheet.create({
   columnLabel: {
     color: THEME.textMuted,
     fontSize: 11,
+    fontWeight: '600',
     textAlign: 'center',
   },
   rowCompletedHighlight: {
     opacity: 0.6,
   },
   setCheckBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 6,
+    width: 38,
+    height: 44,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: THEME.border,
+    backgroundColor: THEME.surfaceLight,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 8,
@@ -6175,23 +6217,28 @@ const buildStyles = () => StyleSheet.create({
   },
   setCheckText: {
     color: THEME.textMuted,
-    fontSize: 12,
+    fontSize: 14,
+    fontWeight: '700',
   },
   logInputCompact: {
     backgroundColor: THEME.surfaceLight,
     color: THEME.text,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    fontSize: 13,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    height: 44,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 16,
+    fontWeight: '700',
     textAlign: 'center',
   },
   logInputDisabled: {
     backgroundColor: THEME.surfaceRaised,
   },
   timerTriggerBtn: {
-    width: 28,
-    height: 28,
+    width: 40,
+    height: 44,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -6645,19 +6692,23 @@ const buildStyles = () => StyleSheet.create({
     opacity: 0.4,
   },
   pagerDotsRow: {
-    marginBottom: 10,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    marginBottom: 8,
   },
   pagerDotPill: {
-    minWidth: 26,
-    height: 24,
-    borderRadius: 6,
+    minWidth: 28,
+    height: 26,
+    borderRadius: 7,
     backgroundColor: THEME.surfaceLight,
     borderWidth: 1,
     borderColor: THEME.border,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 7,
+    paddingHorizontal: 8,
     marginRight: 6,
+    marginBottom: 6,
   },
   pagerDotPillDone: {
     borderColor: THEME.success,
