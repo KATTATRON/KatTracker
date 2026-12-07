@@ -484,9 +484,6 @@ export function ProfileModal({ visible, onClose, profile, recovery, onThemeChang
                 <Text style={s.cardTitle}>Strength Ranks</Text>
                 <Text style={s.muted}>{profile.bodyWeight ? `at ${fmtKg(profile.bodyWeight)} kg bodyweight` : ''}</Text>
               </View>
-              {!profile.bodyWeight ? (
-                <Text style={[s.muted, { marginTop: 8 }]}>Log your body weight in Today → Stats to unlock ranks.</Text>
-              ) : null}
               {profile.ranks.map((r) => {
                 const color = r.tierInfo ? r.tierInfo.color : THEME.textMuted;
                 return (
