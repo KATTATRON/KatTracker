@@ -203,78 +203,78 @@ const SHADOW = Platform.select({
 });
 
 const buildStyles = () => StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(5,5,12,0.85)', justifyContent: 'center', padding: 12 },
-  sheet: { backgroundColor: THEME.background, borderRadius: 28, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', maxHeight: '94%', overflow: 'hidden', ...SHADOW },
-  sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 18, paddingBottom: 8 },
-  sheetTitle: { color: THEME.text, fontSize: 22, fontWeight: '800' },
-  card: { backgroundColor: THEME.surface, borderRadius: 20, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' },
-  cardTitle: { color: THEME.text, fontSize: 16, fontWeight: '800' },
+  overlay: { flex: 1, backgroundColor: 'rgba(5,5,8,0.86)', justifyContent: 'center', padding: 12 },
+  sheet: { backgroundColor: THEME.background, borderRadius: 18, borderWidth: 1, borderColor: THEME.border, maxHeight: '94%', overflow: 'hidden', ...SHADOW },
+  sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18, paddingTop: 16, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: THEME.border },
+  sheetTitle: { color: THEME.text, fontSize: 20, fontWeight: '800', letterSpacing: -0.3 },
+  card: { backgroundColor: THEME.surface, borderRadius: 14, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: THEME.border },
+  cardTitle: { color: THEME.text, fontSize: 15, fontWeight: '800', letterSpacing: -0.2 },
   muted: { color: THEME.textMuted, fontSize: 12 },
   label: { color: THEME.textMuted, fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
   row: { flexDirection: 'row', alignItems: 'center' },
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   // pill in header
-  pill: { flexDirection: 'row', alignItems: 'center', backgroundColor: THEME.accentMuted, borderRadius: 999, paddingVertical: 4, paddingHorizontal: 10, marginLeft: 10 },
-  pillText: { color: THEME.accent, fontSize: 12, fontWeight: '900', letterSpacing: 0.5 },
-  pillBar: { width: 34, height: 5, borderRadius: 3, backgroundColor: THEME.surfaceRaised, marginLeft: 8, overflow: 'hidden' },
-  pillBarFill: { height: '100%', backgroundColor: THEME.accent, borderRadius: 3 },
+  pill: { flexDirection: 'row', alignItems: 'center', backgroundColor: THEME.surfaceLight, borderWidth: 1, borderColor: THEME.border, borderRadius: 8, paddingVertical: 4, paddingHorizontal: 8, marginLeft: 10 },
+  pillText: { color: THEME.text, fontSize: 11, fontWeight: '800', letterSpacing: 0.4 },
+  pillBar: { width: 28, height: 4, borderRadius: 2, backgroundColor: THEME.surfaceRaised, marginLeft: 7, overflow: 'hidden' },
+  pillBarFill: { height: '100%', backgroundColor: THEME.accent, borderRadius: 2 },
   // level hero
-  hero: { alignItems: 'center', paddingVertical: 20 },
-  levelBadge: { width: 96, height: 96, borderRadius: 48, backgroundColor: THEME.accentMuted, borderWidth: 3, borderColor: THEME.accent, alignItems: 'center', justifyContent: 'center', ...Platform.select({ web: { boxShadow: `0 0 30px ${withAlpha(THEME.accent, 0.55)}` }, default: { shadowColor: THEME.accent, shadowOpacity: 0.6, shadowRadius: 18, elevation: 8 } }) },
-  levelNum: { color: THEME.text, fontSize: 38, fontWeight: '900' },
-  levelWord: { color: THEME.accent, fontSize: 9, fontWeight: '900', letterSpacing: 2, marginTop: -4 },
-  heroTitle: { color: THEME.text, fontSize: 24, fontWeight: '900', marginTop: 12, letterSpacing: 0.5 },
-  xpTrack: { height: 12, borderRadius: 6, backgroundColor: THEME.surfaceRaised, overflow: 'hidden', width: '100%', marginTop: 14 },
-  xpFill: { height: '100%', borderRadius: 6, backgroundColor: THEME.accent },
+  hero: { alignItems: 'center', paddingVertical: 16 },
+  levelBadge: { width: 88, height: 88, borderRadius: 18, backgroundColor: THEME.accentMuted, borderWidth: 2, borderColor: THEME.accent, alignItems: 'center', justifyContent: 'center' },
+  levelNum: { color: THEME.text, fontSize: 36, fontWeight: '900' },
+  levelWord: { color: THEME.accent, fontSize: 9, fontWeight: '900', letterSpacing: 2, marginTop: -2 },
+  heroTitle: { color: THEME.text, fontSize: 22, fontWeight: '900', marginTop: 12, letterSpacing: 0.6 },
+  xpTrack: { height: 8, borderRadius: 4, backgroundColor: THEME.surfaceRaised, overflow: 'hidden', width: '100%', marginTop: 14 },
+  xpFill: { height: '100%', borderRadius: 4, backgroundColor: THEME.accent },
   statGrid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 14 },
   statCell: { width: '33.33%', marginBottom: 10 },
   statVal: { color: THEME.text, fontSize: 18, fontWeight: '900' },
   // muscle map
   mapWrap: { alignItems: 'center', marginTop: 12 },
-  mapToggle: { flexDirection: 'row', backgroundColor: THEME.surfaceLight, borderRadius: 12, padding: 3 },
-  mapToggleBtn: { paddingVertical: 6, paddingHorizontal: 16, borderRadius: 10 },
+  mapToggle: { flexDirection: 'row', backgroundColor: THEME.surfaceLight, borderRadius: 10, padding: 3, borderWidth: 1, borderColor: THEME.border },
+  mapToggleBtn: { paddingVertical: 6, paddingHorizontal: 16, borderRadius: 8 },
   mapToggleActive: { backgroundColor: THEME.accent },
   mapToggleText: { color: THEME.textMuted, fontSize: 12, fontWeight: '800' },
-  mapStage: { marginTop: 10, paddingVertical: 8, paddingHorizontal: 20, borderRadius: 24, backgroundColor: '#0E0E18', borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
+  mapStage: { marginTop: 10, paddingVertical: 8, paddingHorizontal: 20, borderRadius: 14, backgroundColor: THEME.background, borderWidth: 1, borderColor: THEME.border },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginTop: 12 },
-  chip: { flexDirection: 'row', alignItems: 'center', borderRadius: 999, borderWidth: 1, borderColor: THEME.border, paddingVertical: 5, paddingHorizontal: 10, margin: 3 },
+  chip: { flexDirection: 'row', alignItems: 'center', borderRadius: 8, borderWidth: 1, borderColor: THEME.border, paddingVertical: 5, paddingHorizontal: 10, margin: 3 },
   chipText: { color: THEME.textMuted, fontSize: 11, fontWeight: '700' },
-  mapInfo: { width: '100%', backgroundColor: THEME.surfaceLight, borderRadius: 16, padding: 14, marginTop: 12, minHeight: 64, justifyContent: 'center' },
+  mapInfo: { width: '100%', backgroundColor: THEME.surfaceLight, borderRadius: 12, padding: 14, marginTop: 12, minHeight: 64, justifyContent: 'center', borderWidth: 1, borderColor: THEME.border },
   legendRow: { flexDirection: 'row', justifyContent: 'center', marginTop: 10 },
   legendItem: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 8 },
   legendDot: { width: 8, height: 8, borderRadius: 4, marginRight: 5 },
   // ranks
   rankRow: { marginTop: 14 },
-  rankBadge: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  rankBadge: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   rankName: { color: THEME.text, fontWeight: '800', fontSize: 14 },
   barTrack: { height: 6, borderRadius: 3, backgroundColor: THEME.surfaceRaised, overflow: 'hidden', marginTop: 6 },
   barFill: { height: '100%', borderRadius: 3 },
   // achievements
   achGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4, marginTop: 10 },
   achCell: { width: '33.33%', padding: 4 },
-  achBox: { backgroundColor: THEME.surfaceLight, borderRadius: 16, padding: 10, alignItems: 'center', minHeight: 112, borderWidth: 1, borderColor: 'transparent' },
+  achBox: { backgroundColor: THEME.surfaceLight, borderRadius: 12, padding: 10, alignItems: 'center', minHeight: 110, borderWidth: 1, borderColor: THEME.border },
   achBoxOn: { borderColor: THEME.accent, backgroundColor: THEME.accentMuted },
   achTitle: { color: THEME.text, fontSize: 11, fontWeight: '800', textAlign: 'center', marginTop: 6 },
   achDesc: { color: THEME.textMuted, fontSize: 9, textAlign: 'center', marginTop: 2 },
   // themes
   themeRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 12, marginHorizontal: -4 },
   themeBtn: { width: '50%', padding: 4 },
-  themeBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: THEME.surfaceLight, borderRadius: 14, padding: 12, borderWidth: 2, borderColor: 'transparent' },
-  themeSwatch: { width: 22, height: 22, borderRadius: 11 },
+  themeBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: THEME.surfaceLight, borderRadius: 10, padding: 12, borderWidth: 1.5, borderColor: THEME.border },
+  themeSwatch: { width: 20, height: 20, borderRadius: 6 },
   // share card
-  shareCard: { backgroundColor: '#0E0E1A', borderRadius: 24, padding: 20, borderWidth: 1, borderColor: THEME.accent, overflow: 'hidden' },
-  shareBrand: { color: THEME.accent, fontSize: 13, fontWeight: '900', letterSpacing: 3 },
-  shareTitle: { color: '#FFF', fontSize: 28, fontWeight: '900', marginTop: 6 },
+  shareCard: { backgroundColor: THEME.surface, borderRadius: 16, padding: 20, borderWidth: 1, borderColor: THEME.border, overflow: 'hidden' },
+  shareBrand: { color: THEME.accent, fontSize: 12, fontWeight: '900', letterSpacing: 2.5 },
+  shareTitle: { color: THEME.text, fontSize: 26, fontWeight: '900', marginTop: 6 },
   shareDate: { color: THEME.textMuted, fontSize: 12, marginTop: 2 },
   shareDivider: { borderTopWidth: 1, borderTopColor: THEME.border, borderStyle: 'dashed', marginVertical: 14 },
   shareStatRow: { flexDirection: 'row' },
   shareStat: { flex: 1 },
-  shareStatVal: { color: '#FFF', fontSize: 22, fontWeight: '900' },
+  shareStatVal: { color: THEME.text, fontSize: 22, fontWeight: '900' },
   shareExRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  shareExName: { color: '#E5E5F0', fontSize: 13, fontWeight: '600', flex: 1, marginRight: 8 },
+  shareExName: { color: THEME.text, fontSize: 13, fontWeight: '600', flex: 1, marginRight: 8 },
   shareExVal: { color: THEME.accentAlt, fontSize: 13, fontWeight: '800' },
-  xpChip: { alignSelf: 'flex-start', backgroundColor: THEME.accentMuted, borderRadius: 999, paddingVertical: 5, paddingHorizontal: 12, marginTop: 6 },
-  btn: { borderRadius: 16, paddingVertical: 14, alignItems: 'center', flex: 1 },
+  xpChip: { alignSelf: 'flex-start', backgroundColor: THEME.accentMuted, borderRadius: 8, paddingVertical: 5, paddingHorizontal: 10, marginTop: 6 },
+  btn: { borderRadius: 12, paddingVertical: 14, alignItems: 'center', flex: 1 },
   btnText: { color: '#FFF', fontWeight: '800', fontSize: 14 }
 });
 
@@ -468,7 +468,7 @@ export function ProfileModal({ visible, onClose, profile, recovery, onThemeChang
                 ))}
               </View>
               <Text style={[s.muted, { marginTop: 2 }]}>
-                Earn XP: 10 per set · 50 per workout · 100 per PR · 1 per 100 kg · 5 per habit / log day
+                Earn XP: 10 per set · 50 per workout · 100 per PR · 1 per 100 kg · 5 per log day
               </Text>
             </View>
 
@@ -484,7 +484,7 @@ export function ProfileModal({ visible, onClose, profile, recovery, onThemeChang
                 <Text style={s.muted}>{profile.bodyWeight ? `at ${fmtKg(profile.bodyWeight)} kg bodyweight` : ''}</Text>
               </View>
               {!profile.bodyWeight ? (
-                <Text style={[s.muted, { marginTop: 8 }]}>Log your body weight in the Habits tab to unlock ranks.</Text>
+                <Text style={[s.muted, { marginTop: 8 }]}>Log your body weight in Today → Stats to unlock ranks.</Text>
               ) : null}
               {profile.ranks.map((r) => {
                 const color = r.tierInfo ? r.tierInfo.color : THEME.textMuted;
@@ -533,7 +533,7 @@ export function ProfileModal({ visible, onClose, profile, recovery, onThemeChang
 
             <View style={s.card}>
               <Text style={s.cardTitle}>Theme</Text>
-              <Text style={s.muted}>Pick your glow</Text>
+              <Text style={s.muted}>Accent palette</Text>
               <View style={s.themeRow}>
                 {Object.keys(THEMES).map((k) => (
                   <View key={k} style={s.themeBtn}>

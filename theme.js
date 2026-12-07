@@ -1,5 +1,5 @@
-// Central theme. The active palette is applied before any StyleSheet is created,
-// so switching themes saves the choice and reloads the app.
+// Central theme. The active palette is applied before any StyleSheet is created;
+// switching themes mutates THEME and callers rebuild their styles.
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -14,35 +14,42 @@ export const withAlpha = (hex, alpha) => {
 const makePalette = (accent, accentAlt, bannerBg) => ({
   accent,
   accentAlt,
-  accentMuted: withAlpha(accent, 0.18),
+  accentMuted: withAlpha(accent, 0.14),
   bannerBg,
 });
 
+// All accents keep white text readable on top of them.
 export const THEMES = {
-  violet: { name: 'Cyber Violet', colors: makePalette('#8B5CF6', '#22D3EE', '#2A1B55') },
-  crimson: { name: 'Crimson Rage', colors: makePalette('#EF4444', '#F59E0B', '#4A1517') },
-  emerald: { name: 'Toxic Emerald', colors: makePalette('#10B981', '#A3E635', '#0F3B2C') },
-  gold: { name: 'Gold Edition', colors: makePalette('#F59E0B', '#FDE68A', '#46330A') },
+  ember: { name: 'Ember', colors: makePalette('#F2552C', '#F5A524', '#2A140D') },
+  crimson: { name: 'Crimson', colors: makePalette('#E5484D', '#F5A524', '#2A1213') },
+  cobalt: { name: 'Cobalt', colors: makePalette('#3E7BFA', '#5EC8F2', '#101A2E') },
+  forest: { name: 'Forest', colors: makePalette('#2F9E6B', '#B5D334', '#0F2219') },
 };
+
+// Old stored theme keys -> new ones
+const LEGACY_KEYS = { violet: 'ember', emerald: 'forest', gold: 'ember' };
+const resolveKey = (key) => (THEMES[key] ? key : (LEGACY_KEYS[key] || null));
 
 export const THEME = {
-  background: '#0B0B14',
-  surface: '#15151F',
-  surfaceLight: '#1F1F2D',
-  surfaceRaised: '#262638',
-  text: '#F5F5FA',
-  textMuted: '#8E8EA8',
-  border: '#26263A',
-  success: '#34D399',
-  successMuted: 'rgba(52, 211, 153, 0.15)',
-  ...THEMES.violet.colors,
+  background: '#0C0C0D',
+  surface: '#151517',
+  surfaceLight: '#1C1C1F',
+  surfaceRaised: '#26262A',
+  text: '#F2F2F0',
+  textMuted: '#8A8A90',
+  border: '#232327',
+  success: '#3DD68C',
+  successMuted: 'rgba(61, 214, 140, 0.14)',
+  warning: '#F5A524',
+  danger: '#E5484D',
+  ...THEMES.ember.colors,
 };
 
-let activeKey = 'violet';
+let activeKey = 'ember';
 try {
   if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored && THEMES[stored]) activeKey = stored;
+    const stored = resolveKey(localStorage.getItem(THEME_STORAGE_KEY));
+    if (stored) activeKey = stored;
   }
 } catch (e) { /* ignore */ }
 Object.assign(THEME, THEMES[activeKey].colors);
@@ -51,10 +58,10 @@ export const getActiveThemeKey = () => activeKey;
 
 // Switch palette instantly (no reload). Callers must rebuild their styles afterwards.
 export const applyTheme = (key) => {
-  if (!THEMES[key]) return false;
-  activeKey = key;
-  Object.assign(THEME, THEMES[key].colors);
-  try { AsyncStorage.setItem(THEME_STORAGE_KEY, key); } catch (e) { /* ignore */ }
+  const resolved = resolveKey(key);
+  if (!resolved) return false;
+  activeKey = resolved;
+  Object.assign(THEME, THEMES[resolved].colors);
+  try { AsyncStorage.setItem(THEME_STORAGE_KEY, resolved); } catch (e) { /* ignore */ }
   return true;
 };
-

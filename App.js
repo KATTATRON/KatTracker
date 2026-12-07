@@ -12,7 +12,8 @@ import {
   Platform,
   Vibration,
   Image,
-  Animated
+  Animated,
+  Dimensions
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
@@ -56,25 +57,25 @@ try {
 // --- CONSTANTS & CONFIG ---
 
 const SHADOW_CARD = Platform.select({
-  web: { boxShadow: '0 4px 12px rgba(0,0,0,0.25)' },
+  web: { boxShadow: '0 2px 8px rgba(0,0,0,0.28)' },
   default: {
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.22,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowRadius: 6,
+    elevation: 2,
   },
 });
 
-// Function so it always reflects the active theme colour
+// Subtle elevation without neon blur
 const glowShadow = () => Platform.select({
-  web: { boxShadow: `0 4px 14px ${withAlpha(THEME.accent, 0.4)}` },
+  web: { boxShadow: '0 2px 8px rgba(0,0,0,0.32)' },
   default: {
-    shadowColor: THEME.accent,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.45,
-    shadowRadius: 10,
-    elevation: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.28,
+    shadowRadius: 6,
+    elevation: 3,
   },
 });
 
@@ -257,14 +258,16 @@ const EXERCISE_DICTIONARY = [
 const normalizeExerciseKey = (name = '') =>
   String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
 
-const resolveExerciseCategory = (exerciseName) => {
+const resolveExerciseCategory = (exerciseName, customMuscles = {}) => {
   if (!exerciseName) return null;
+  const key = normalizeExerciseKey(exerciseName);
+  if (customMuscles && customMuscles[key]) return customMuscles[key];
+
   const exact = EXERCISE_DICTIONARY.find(
     d => d.name.toLowerCase() === exerciseName.toLowerCase()
   );
   if (exact) return exact.category;
 
-  const key = normalizeExerciseKey(exerciseName);
   const fuzzy = EXERCISE_DICTIONARY.find(d => normalizeExerciseKey(d.name) === key);
   if (fuzzy) return fuzzy.category;
 
@@ -330,7 +333,7 @@ const STORAGE_KEYS = {
   SCHEDULE: '@kat_tracker_schedule_v3',
   HISTORY: '@kat_tracker_history_v3',
   CUSTOM_EX_POOL: '@kat_tracker_custom_pool_v3',
-  ADDICTIONS: '@kat_tracker_addictions_v3',
+  CUSTOM_EX_MUSCLES: '@kat_tracker_custom_muscles_v1',
   PRS: '@kat_tracker_prs_v3',
   RECOVERY_WINDOWS: '@kat_tracker_recovery_windows_v1',
   SUPPLEMENTS: '@kat_tracker_supplements_v1',
@@ -504,20 +507,6 @@ const generateHeatmapDates = () => {
     weeks.push(weekDays);
   }
   return weeks;
-};
-
-const getHabitStreak = (historyObj = {}) => {
-  const cursor = new Date();
-  const todayStr = getLocalDateString(cursor);
-  if (!historyObj[todayStr]) {
-    cursor.setDate(cursor.getDate() - 1);
-  }
-  let streak = 0;
-  while (historyObj[getLocalDateString(cursor)]) {
-    streak += 1;
-    cursor.setDate(cursor.getDate() - 1);
-  }
-  return streak;
 };
 
 const getGymDayStreak = (historyObj = {}) => {
@@ -797,7 +786,9 @@ function PRBanner({ banner }) {
         { opacity: anim, transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [-30, 0] }) }, { scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }
       ]}
     >
-      <Text style={styles.prBannerEmoji}>🏆</Text>
+      <View style={styles.prBannerIconWrap}>
+        <Ionicons name="trophy" size={20} color={THEME.accentAlt} />
+      </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.prBannerTitle}>{banner.title}</Text>
         {banner.sub ? <Text style={styles.prBannerSub}>{banner.sub}</Text> : null}
@@ -979,6 +970,208 @@ function ExerciseSetLogger({
   );
 }
 
+// Left-to-right swipeable exercise carousel with a final Finish / Add Exercise slide
+function HorizontalExercisePager({
+  exercises,
+  activeWorkoutLogs,
+  customExerciseMuscles,
+  workoutNote,
+  onChangeNote,
+  onAddExercise,
+  onSaveWorkout,
+  saveLabel,
+  onCancel,
+  cancelLabel,
+  renderExercise,
+  pagerRef
+}) {
+  const scrollRef = useRef(null);
+  const [pageWidth, setPageWidth] = useState(() => Math.max(260, Math.min(Dimensions.get('window').width - 68, 492)));
+  const [activeIndex, setActiveIndex] = useState(0);
+  const totalPages = exercises.length + 1;
+
+  const goToPage = useCallback((idx) => {
+    const clamped = Math.max(0, Math.min(totalPages - 1, idx));
+    setActiveIndex(clamped);
+    if (scrollRef.current && pageWidth > 0) {
+      scrollRef.current.scrollTo({ x: clamped * pageWidth, y: 0, animated: true });
+    }
+  }, [totalPages, pageWidth]);
+
+  useEffect(() => {
+    if (pagerRef) {
+      pagerRef.current = { goToPage };
+    }
+  }, [pagerRef, goToPage]);
+
+  useEffect(() => {
+    if (activeIndex > totalPages - 1) {
+      goToPage(Math.max(0, totalPages - 1));
+    }
+  }, [totalPages, activeIndex, goToPage]);
+
+  const handleScrollEnd = (e) => {
+    if (!pageWidth) return;
+    const x = e.nativeEvent?.contentOffset?.x || 0;
+    const idx = Math.round(x / pageWidth);
+    const clamped = Math.max(0, Math.min(totalPages - 1, idx));
+    if (clamped !== activeIndex) setActiveIndex(clamped);
+  };
+
+  const completedSets = exercises.reduce((sum, ex) => {
+    const sets = activeWorkoutLogs?.[ex.id] || [];
+    return sum + sets.filter((s) => s && s.done).length;
+  }, 0);
+  const totalSets = exercises.reduce((sum, ex) => sum + (activeWorkoutLogs?.[ex.id]?.length || 0), 0);
+
+  const isFinishSlide = activeIndex >= exercises.length;
+  const currentEx = !isFinishSlide ? exercises[activeIndex] : null;
+  const currentMuscle = currentEx ? resolveExerciseCategory(currentEx.name, customExerciseMuscles) : null;
+
+  return (
+    <View
+      style={styles.pagerWrap}
+      onLayout={(e) => {
+        const w = Math.floor(e.nativeEvent.layout.width);
+        if (w > 120 && Math.abs(w - pageWidth) > 1) setPageWidth(w);
+      }}
+    >
+      <View style={styles.pagerTopBar}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+          <Text style={styles.pagerCounterText}>
+            {exercises.length === 0
+              ? 'No exercises yet'
+              : isFinishSlide
+                ? 'Wrap Up'
+                : `Exercise ${activeIndex + 1} / ${exercises.length}`}
+          </Text>
+          {currentMuscle ? (
+            <View style={styles.pagerMuscleBadge}>
+              <Text style={styles.pagerMuscleText}>{currentMuscle}</Text>
+            </View>
+          ) : null}
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <TouchableOpacity
+            style={[styles.pagerNavBtn, activeIndex <= 0 && styles.pagerNavBtnDisabled]}
+            disabled={activeIndex <= 0}
+            onPress={() => goToPage(activeIndex - 1)}
+          >
+            <Ionicons name="chevron-back" size={16} color={activeIndex <= 0 ? THEME.textMuted : THEME.text} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.pagerNavBtn, { marginLeft: 6 }, activeIndex >= totalPages - 1 && styles.pagerNavBtnDisabled]}
+            disabled={activeIndex >= totalPages - 1}
+            onPress={() => goToPage(activeIndex + 1)}
+          >
+            <Ionicons name="chevron-forward" size={16} color={activeIndex >= totalPages - 1 ? THEME.textMuted : THEME.text} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {totalPages > 1 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pagerDotsRow} contentContainerStyle={{ alignItems: 'center' }}>
+          {exercises.map((ex, i) => {
+            const sets = activeWorkoutLogs?.[ex.id] || [];
+            const allDone = sets.length > 0 && sets.every((s) => s.done);
+            const active = i === activeIndex;
+            return (
+              <TouchableOpacity
+                key={ex.id || i}
+                style={[
+                  styles.pagerDotPill,
+                  allDone && styles.pagerDotPillDone,
+                  active && styles.pagerDotPillActive
+                ]}
+                onPress={() => goToPage(i)}
+              >
+                <Text style={[styles.pagerDotText, active && styles.pagerDotTextActive]}>{i + 1}</Text>
+              </TouchableOpacity>
+            );
+          })}
+          <TouchableOpacity
+            style={[
+              styles.pagerDotPill,
+              styles.pagerDotFinish,
+              isFinishSlide && styles.pagerDotPillActive
+            ]}
+            onPress={() => goToPage(exercises.length)}
+          >
+            <Ionicons name="checkmark-done" size={12} color={isFinishSlide ? '#FFF' : THEME.textMuted} />
+          </TouchableOpacity>
+        </ScrollView>
+      ) : null}
+
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        decelerationRate="fast"
+        nestedScrollEnabled
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
+        onMomentumScrollEnd={handleScrollEnd}
+        onScrollEndDrag={(e) => {
+          if (Platform.OS === 'web') handleScrollEnd(e);
+        }}
+        style={{ width: pageWidth }}
+      >
+        {exercises.map((ex, idx) => (
+          <View key={ex.id || idx} style={[styles.pagerSlide, { width: pageWidth }]}>
+            {renderExercise(ex, idx)}
+          </View>
+        ))}
+
+        <View style={[styles.pagerSlide, styles.pagerEndSlide, { width: pageWidth }]}>
+          <View style={styles.pagerEndHeader}>
+            <Ionicons name={exercises.length > 0 ? 'flag-outline' : 'barbell-outline'} size={22} color={THEME.accent} />
+            <Text style={styles.pagerEndTitle}>
+              {exercises.length > 0 ? 'End of Workout' : 'Start Adding Exercises'}
+            </Text>
+          </View>
+          <Text style={styles.pagerEndSub}>
+            {exercises.length > 0
+              ? `${exercises.length} exercise${exercises.length === 1 ? '' : 's'} · ${completedSets}/${totalSets} sets checked`
+              : 'Add your first exercise or jump back to pick a routine.'}
+          </Text>
+
+          {exercises.length > 0 ? (
+            <>
+              <Text style={styles.noteLabel}>Note (optional)</Text>
+              <TextInput
+                style={styles.noteInput}
+                placeholder="How did the session feel?"
+                placeholderTextColor={THEME.textMuted}
+                multiline
+                value={workoutNote}
+                onChangeText={onChangeNote}
+              />
+              <TouchableOpacity style={[styles.primaryButton, { marginTop: 12 }]} onPress={onSaveWorkout}>
+                <Text style={styles.primaryButtonText}>{saveLabel}</Text>
+              </TouchableOpacity>
+            </>
+          ) : null}
+
+          <TouchableOpacity
+            style={[styles.pagerAddExBtn, { marginTop: 10 }]}
+            onPress={onAddExercise}
+          >
+            <Ionicons name="add-circle-outline" size={18} color={THEME.text} style={{ marginRight: 6 }} />
+            <Text style={styles.pagerAddExBtnText}>Add New Exercise</Text>
+          </TouchableOpacity>
+
+          {onCancel ? (
+            <TouchableOpacity style={[styles.clearImpromptuBtn, { marginTop: 12, alignSelf: 'center' }]} onPress={onCancel}>
+              <Text style={{ color: THEME.danger, fontSize: 12, fontWeight: '600' }}>{cancelLabel || 'Cancel'}</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
 export default function App() {
   const insets = useSafeAreaInsets();
   const [currentTab, setCurrentTab] = useState('today');
@@ -990,7 +1183,7 @@ export default function App() {
   });
   const [history, setHistory] = useState({});
   const [customExercisePool, setCustomExercisePool] = useState([]);
-  const [addictions, setAddictions] = useState([]);
+  const [customExerciseMuscles, setCustomExerciseMuscles] = useState({});
   const [prs, setPrs] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -1010,12 +1203,15 @@ export default function App() {
   const [workoutElapsedSeconds, setWorkoutElapsedSeconds] = useState(0);
   // Routine id the active logs were last initialized for (lets a restored draft survive the init effect)
   const routineInitIdRef = useRef(null);
+  const workoutPagerRef = useRef(null);
 
   const [isSpontaneousMode, setIsSpontaneousMode] = useState(false);
   const [spontaneousExercises, setSpontaneousExercises] = useState([]);
   const [spontaneousExInput, setSpontaneousExInput] = useState('');
   const [spontaneousSetsInput, setSpontaneousSetsInput] = useState(String(DEFAULT_SETS));
   const [showSpontaneousSuggestions, setShowSpontaneousSuggestions] = useState(false);
+  const [addWorkoutExModalVisible, setAddWorkoutExModalVisible] = useState(false);
+  const [musclePickerTarget, setMusclePickerTarget] = useState(null);
 
   const [prModalVisible, setPrModalVisible] = useState(false);
   const [newPrExName, setNewPrExName] = useState('');
@@ -1041,9 +1237,6 @@ export default function App() {
   const [exerciseChartVisible, setExerciseChartVisible] = useState(false);
   const [selectedExerciseChartName, setSelectedExerciseChartName] = useState(null);
 
-  const [addictionModalVisible, setAddictionModalVisible] = useState(false);
-  const [newAddictionName, setNewAddictionName] = useState('');
-  const [newAddictionColor, setNewAddictionColor] = useState('Red');
   const [recoveryWindows, setRecoveryWindows] = useState(DEFAULT_RECOVERY_HOURS);
   const [recoverySettingsVisible, setRecoverySettingsVisible] = useState(false);
 
@@ -1164,7 +1357,7 @@ export default function App() {
       const storedSchedule = await AsyncStorage.getItem(STORAGE_KEYS.SCHEDULE);
       const storedHistory = await AsyncStorage.getItem(STORAGE_KEYS.HISTORY);
       const storedCustomEx = await AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_EX_POOL);
-      const storedAddictions = await AsyncStorage.getItem(STORAGE_KEYS.ADDICTIONS);
+      const storedCustomMuscles = await AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_EX_MUSCLES);
       const storedPrs = await AsyncStorage.getItem(STORAGE_KEYS.PRS);
       const storedRecoveryWindows = await AsyncStorage.getItem(STORAGE_KEYS.RECOVERY_WINDOWS);
       const storedSupplements = await AsyncStorage.getItem(STORAGE_KEYS.SUPPLEMENTS);
@@ -1180,7 +1373,7 @@ export default function App() {
       if (storedSchedule) setSchedule(JSON.parse(storedSchedule));
       if (storedHistory) setHistory(JSON.parse(storedHistory));
       if (storedCustomEx) setCustomExercisePool(JSON.parse(storedCustomEx));
-      if (storedAddictions) setAddictions(JSON.parse(storedAddictions));
+      if (storedCustomMuscles) setCustomExerciseMuscles(JSON.parse(storedCustomMuscles));
       if (storedPrs) setPrs(JSON.parse(storedPrs));
       if (storedRecoveryWindows) {
         setRecoveryWindows({ ...DEFAULT_RECOVERY_HOURS, ...JSON.parse(storedRecoveryWindows) });
@@ -1281,7 +1474,7 @@ export default function App() {
         const sessionTimestamp = entry.timestamp || 0;
         (entry.exercises || []).forEach((ex) => {
           if (!exerciseWasPerformed(ex)) return;
-          const category = resolveExerciseCategory(ex.name);
+          const category = resolveExerciseCategory(ex.name, customExerciseMuscles);
           if (!category || !RECOVERY_CATEGORIES.includes(category)) return;
           const current = latestCategoryTimestamp[category];
           if (!current || sessionTimestamp > current) {
@@ -1317,7 +1510,7 @@ export default function App() {
         targetHours,
       };
     });
-  }, [history, recoveryWindows]);
+  }, [history, recoveryWindows, customExerciseMuscles]);
 
   const latestBodyWeight = useMemo(() => {
     const keys = Object.keys(weightLog || {}).filter((k) => Number(weightLog[k]) > 0).sort();
@@ -1325,8 +1518,8 @@ export default function App() {
   }, [weightLog]);
 
   const profile = useMemo(
-    () => computeProfile(history, { addictions, sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight }),
-    [history, addictions, sleepLog, weightLog, proteinLog, latestBodyWeight]
+    () => computeProfile(history, { sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight }),
+    [history, sleepLog, weightLog, proteinLog, latestBodyWeight]
   );
 
   const weeklySetsMatrix = useMemo(() => {
@@ -1343,7 +1536,7 @@ export default function App() {
       sessions.forEach((entry) => {
         (entry.exercises || []).forEach((ex) => {
           if (!exerciseWasPerformed(ex)) return;
-          const category = resolveExerciseCategory(ex.name);
+          const category = resolveExerciseCategory(ex.name, customExerciseMuscles);
           if (!category || !Object.prototype.hasOwnProperty.call(counts, category)) return;
           counts[category] += getPerformedSets(ex.sets).length;
         });
@@ -1355,7 +1548,7 @@ export default function App() {
     return RECOVERY_CATEGORIES.map((category) => {
       const count = counts[category] || 0;
       const ratio = count / maxCount;
-      let color = '#2C2C38';
+      let color = THEME.surfaceRaised;
       if (count > 0 && ratio < 0.35) color = '#F59E0B';
       else if (count > 0) color = '#22C55E';
 
@@ -1366,7 +1559,7 @@ export default function App() {
         color
       };
     });
-  }, [history]);
+  }, [history, customExerciseMuscles]);
 
   const sleepStats = useMemo(() => {
     const dates = getLastNDateStrings(7);
@@ -1465,7 +1658,7 @@ export default function App() {
         (session.exercises || []).forEach((ex) => {
           if (!exerciseWasPerformed(ex)) return;
           totalExercises += 1;
-          const category = resolveExerciseCategory(ex.name);
+          const category = resolveExerciseCategory(ex.name, customExerciseMuscles);
           if (category && Object.prototype.hasOwnProperty.call(setsByMuscle, category)) {
             setsByMuscle[category] += getPerformedSets(ex.sets).length;
           }
@@ -1516,7 +1709,7 @@ export default function App() {
       weightDelta,
       weightLogs: weights.length
     };
-  }, [history, sleepLog, proteinLog, proteinGoal, weightLog]);
+  }, [history, sleepLog, proteinLog, proteinGoal, weightLog, customExerciseMuscles]);
 
   const getPreviousPerformance = useCallback((exerciseName, currentDateStr) => {
     const sortedDates = Object.keys(history)
@@ -1625,11 +1818,15 @@ export default function App() {
     }
   };
 
-  const handleAddExerciseToCreator = () => {
-    const exerciseName = exInput.trim();
-    if (!exerciseName) return;
+  const saveCustomExerciseMuscle = (exerciseName, category) => {
+    const key = normalizeExerciseKey(exerciseName);
+    if (!key || !category) return;
+    const updated = { ...customExerciseMuscles, [key]: category };
+    setCustomExerciseMuscles(updated);
+    saveData(STORAGE_KEYS.CUSTOM_EX_MUSCLES, updated);
+  };
 
-    const setsCount = parseInt(exSetsInput, 10) || DEFAULT_SETS;
+  const commitExerciseToCreator = (exerciseName, setsCount) => {
     const newEx = {
       id: Date.now().toString() + Math.random().toString(),
       name: exerciseName,
@@ -1643,10 +1840,23 @@ export default function App() {
       saveData(STORAGE_KEYS.CUSTOM_EX_POOL, updatedCustomPool);
     }
 
-    setNewRoutineExercises([...newRoutineExercises, newEx]);
+    setNewRoutineExercises(prev => [...prev, newEx]);
     setExInput('');
     setExSetsInput(String(DEFAULT_SETS));
     setShowSuggestions(false);
+  };
+
+  const handleAddExerciseToCreator = () => {
+    const exerciseName = exInput.trim();
+    if (!exerciseName) return;
+
+    const setsCount = parseInt(exSetsInput, 10) || DEFAULT_SETS;
+    if (!resolveExerciseCategory(exerciseName, customExerciseMuscles)) {
+      setShowSuggestions(false);
+      setMusclePickerTarget({ name: exerciseName, mode: 'creator', pendingSets: setsCount });
+      return;
+    }
+    commitExerciseToCreator(exerciseName, setsCount);
   };
 
   const beginWorkoutClock = (resumeFrom = 0) => {
@@ -1699,11 +1909,7 @@ export default function App() {
     setCurrentTab('today');
   };
 
-  const handleAddExerciseToActiveWorkout = (nameOverride) => {
-    const exName = (typeof nameOverride === 'string' ? nameOverride : spontaneousExInput).trim();
-    if (!exName) return;
-
-    const setsCount = parseInt(spontaneousSetsInput, 10) || DEFAULT_SETS;
+  const commitExerciseToActiveWorkout = (exName, setsCount) => {
     const newExId = Date.now().toString() + Math.random().toString();
     const newEx = {
       id: newExId,
@@ -1717,6 +1923,10 @@ export default function App() {
       setCustomExercisePool(updatedCustomPool);
       saveData(STORAGE_KEYS.CUSTOM_EX_POOL, updatedCustomPool);
     }
+
+    const nextIdx = isSpontaneousMode
+      ? spontaneousExercises.length
+      : (currentActiveRoutine?.exercises?.length || 0) + sessionExtraExercises.length;
 
     if (isSpontaneousMode) {
       setSpontaneousExercises(prev => [...prev, newEx]);
@@ -1732,6 +1942,37 @@ export default function App() {
     setSpontaneousExInput('');
     setSpontaneousSetsInput(String(DEFAULT_SETS));
     setShowSpontaneousSuggestions(false);
+    setAddWorkoutExModalVisible(false);
+
+    setTimeout(() => {
+      workoutPagerRef.current?.goToPage?.(nextIdx);
+    }, 60);
+  };
+
+  const handleAddExerciseToActiveWorkout = (nameOverride) => {
+    const exName = (typeof nameOverride === 'string' ? nameOverride : spontaneousExInput).trim();
+    if (!exName) return;
+
+    const setsCount = parseInt(spontaneousSetsInput, 10) || DEFAULT_SETS;
+    if (!resolveExerciseCategory(exName, customExerciseMuscles)) {
+      setShowSpontaneousSuggestions(false);
+      setAddWorkoutExModalVisible(false);
+      setMusclePickerTarget({ name: exName, mode: 'workout', pendingSets: setsCount });
+      return;
+    }
+    commitExerciseToActiveWorkout(exName, setsCount);
+  };
+
+  const handleConfirmMusclePicker = (category) => {
+    if (!musclePickerTarget) return;
+    const { name, mode, pendingSets } = musclePickerTarget;
+    saveCustomExerciseMuscle(name, category);
+    setMusclePickerTarget(null);
+    if (mode === 'creator') {
+      commitExerciseToCreator(name, pendingSets || DEFAULT_SETS);
+    } else if (mode === 'workout') {
+      commitExerciseToActiveWorkout(name, pendingSets || DEFAULT_SETS);
+    }
   };
 
   const persistWorkoutToHistory = (routineName, color, exercisesList) => {
@@ -1800,7 +2041,7 @@ export default function App() {
 
     if (!isEditingSavedWorkout) {
       const before = profile;
-      const after = computeProfile(updatedHistory, { addictions, sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight });
+      const after = computeProfile(updatedHistory, { sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight });
       setCompleteData({
         summary: buildSessionSummary(newSession, targetDate, prCount),
         xpGained: Math.max(0, after.xp - before.xp),
@@ -1814,7 +2055,7 @@ export default function App() {
     saveData(STORAGE_KEYS.HISTORY, updatedHistory);
     haptic(prCount > 0 ? [0, 80, 50, 80, 50, 200] : [0, 40, 30, 40]);
     if (prCount > 0) {
-      setPrBanner({ id: Date.now(), title: `${prCount} new PR${prCount === 1 ? '' : 's'} this workout!`, sub: 'Absolute beast mode.' });
+      setPrBanner({ id: Date.now(), title: `${prCount} new PR${prCount === 1 ? '' : 's'} this workout`, sub: 'New personal record logged.' });
     }
     setIsEditingSavedWorkout(false);
     setEditingSessionIndex(null);
@@ -2119,61 +2360,6 @@ export default function App() {
       currentActiveRoutine.color,
       [...currentActiveRoutine.exercises, ...sessionExtraExercises]
     );
-  };
-
-  const handleCreateAddiction = () => {
-    if (!newAddictionName.trim()) return Alert.alert('Invalid Input', 'Enter a habit name.');
-
-    const newTracker = {
-      id: Date.now().toString(),
-      name: newAddictionName.trim(),
-      color: ROUTINE_COLORS[newAddictionColor],
-      colorName: newAddictionColor,
-      history: {}
-    };
-
-    const updated = [...addictions, newTracker];
-    setAddictions(updated);
-    saveData(STORAGE_KEYS.ADDICTIONS, updated);
-
-    setNewAddictionName('');
-    setNewAddictionColor('Red');
-    setAddictionModalVisible(false);
-  };
-
-  const handleToggleCleanDay = (trackerId) => {
-    const updated = addictions.map(item => {
-      if (item.id === trackerId) {
-        const historyCopy = { ...item.history };
-        if (historyCopy[todayStr]) {
-          delete historyCopy[todayStr];
-        } else {
-          historyCopy[todayStr] = true;
-        }
-        return { ...item, history: historyCopy };
-      }
-      return item;
-    });
-
-    setAddictions(updated);
-    saveData(STORAGE_KEYS.ADDICTIONS, updated);
-  };
-
-  const handleDeleteAddiction = (trackerId) => {
-    const confirmWipe = () => {
-      const updated = addictions.filter(a => a.id !== trackerId);
-      setAddictions(updated);
-      saveData(STORAGE_KEYS.ADDICTIONS, updated);
-    };
-
-    if (Platform.OS === 'web') {
-      if (window.confirm('Delete this habit tracker?')) confirmWipe();
-    } else {
-      Alert.alert('Remove Tracker', 'This deletes the habit and its history.', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: confirmWipe }
-      ]);
-    }
   };
 
   const handleUpdateRecoveryWindow = (category, nextHoursRaw) => {
@@ -3316,7 +3502,7 @@ export default function App() {
                   <View style={styles.rowBetween}>
                     <Text style={styles.supplementsTitle}>Supplements</Text>
                     <TouchableOpacity style={styles.suppAddBtn} onPress={openAddSupplementModal}>
-                      <Ionicons name="add" size={18} color="#4F8DFF" />
+                      <Ionicons name="add" size={18} color={THEME.accent} />
                     </TouchableOpacity>
                   </View>
 
@@ -3364,63 +3550,29 @@ export default function App() {
                 {renderWorkoutClock()}
                 {renderTimerBanner()}
 
-                {spontaneousExercises.length === 0 ? (
-                  <View style={{ paddingVertical: 12, alignItems: 'center' }}>
-                    <Text style={{ color: THEME.textMuted }}>No exercises yet. Search below to add one.</Text>
-                  </View>
-                ) : (
-                  <View style={{ marginTop: 8 }}>
-                    {spontaneousExercises.map((ex) => (
-                      <ExerciseSetLogger
-                        key={ex.id}
-                        exercise={ex}
-                        sets={activeWorkoutLogs[ex.id]}
-                        pastSets={getPreviousPerformance(ex.name, editingHistoryDate || todayStr)}
-                        records={getRecords(ex.name)}
-                        {...loggerProps}
-                      />
-                    ))}
-                  </View>
-                )}
-
-                {renderSessionExerciseAdder()}
-
-                {spontaneousExercises.length > 0 ? (
-                  <View>
-                    <Text style={styles.noteLabel}>Note (optional)</Text>
-                    <TextInput
-                      style={styles.noteInput}
-                      placeholder="How did the session feel?"
-                      placeholderTextColor="#666"
-                      multiline
-                      value={workoutNote}
-                      onChangeText={setWorkoutNote}
+                <HorizontalExercisePager
+                  pagerRef={workoutPagerRef}
+                  exercises={spontaneousExercises}
+                  activeWorkoutLogs={activeWorkoutLogs}
+                  customExerciseMuscles={customExerciseMuscles}
+                  workoutNote={workoutNote}
+                  onChangeNote={setWorkoutNote}
+                  onAddExercise={() => setAddWorkoutExModalVisible(true)}
+                  onSaveWorkout={handleSaveSpontaneousSession}
+                  saveLabel={isEditingSavedWorkout ? 'Save Changes' : 'Finish & Save Workout'}
+                  onCancel={cancelEditingSession}
+                  cancelLabel={isEditingSavedWorkout ? 'Cancel Edit' : 'Cancel Session'}
+                  renderExercise={(ex) => (
+                    <ExerciseSetLogger
+                      key={ex.id}
+                      exercise={ex}
+                      sets={activeWorkoutLogs[ex.id]}
+                      pastSets={getPreviousPerformance(ex.name, editingHistoryDate || todayStr)}
+                      records={getRecords(ex.name)}
+                      {...loggerProps}
                     />
-
-                    <TouchableOpacity style={[styles.primaryButton, { marginTop: 12 }]} onPress={handleSaveSpontaneousSession}>
-                      <Text style={styles.primaryButtonText}>
-                        {isEditingSavedWorkout ? 'Save Changes' : 'Finish & Save Workout'}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.clearImpromptuBtn, { marginTop: 8 }]}
-                      onPress={cancelEditingSession}
-                    >
-                      <Text style={{ color: '#FF4444', fontSize: 12, fontWeight: '600', textAlign: 'center' }}>
-                        {isEditingSavedWorkout ? 'Cancel Edit' : 'Cancel Session'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <TouchableOpacity
-                    style={[styles.clearImpromptuBtn, { marginTop: 4 }]}
-                    onPress={cancelEditingSession}
-                  >
-                    <Text style={{ color: '#FF4444', fontSize: 12, fontWeight: '600', textAlign: 'center' }}>
-                      {isEditingSavedWorkout ? 'Cancel Edit' : 'Cancel Session'}
-                    </Text>
-                  </TouchableOpacity>
-                )}
+                  )}
+                />
               </View>
             ) : (isTodayCompleted && !impromptuRoutine) ? (
               <>
@@ -3555,47 +3707,31 @@ export default function App() {
                     </View>
 
                     {isGymDayChecked && (
-                      <View style={{ marginTop: 20 }}>
+                      <View style={{ marginTop: 16 }}>
                         {renderWorkoutClock()}
                         {renderTimerBanner()}
 
-                        {currentActiveRoutine.exercises.map((ex) => (
-                          <ExerciseSetLogger
-                            key={ex.id}
-                            exercise={ex}
-                            sets={activeWorkoutLogs[ex.id]}
-                            pastSets={getPreviousPerformance(ex.name, todayStr)}
-                        records={getRecords(ex.name)}
-                            {...loggerProps}
-                          />
-                        ))}
-
-                        {sessionExtraExercises.map((ex) => (
-                          <ExerciseSetLogger
-                            key={ex.id}
-                            exercise={ex}
-                            sets={activeWorkoutLogs[ex.id]}
-                            pastSets={getPreviousPerformance(ex.name, todayStr)}
-                        records={getRecords(ex.name)}
-                            {...loggerProps}
-                          />
-                        ))}
-
-                        {renderSessionExerciseAdder()}
-
-                        <Text style={styles.noteLabel}>Note (optional)</Text>
-                        <TextInput
-                          style={styles.noteInput}
-                          placeholder="How did the session feel?"
-                          placeholderTextColor="#666"
-                          multiline
-                          value={workoutNote}
-                          onChangeText={setWorkoutNote}
+                        <HorizontalExercisePager
+                          pagerRef={workoutPagerRef}
+                          exercises={[...currentActiveRoutine.exercises, ...sessionExtraExercises]}
+                          activeWorkoutLogs={activeWorkoutLogs}
+                          customExerciseMuscles={customExerciseMuscles}
+                          workoutNote={workoutNote}
+                          onChangeNote={setWorkoutNote}
+                          onAddExercise={() => setAddWorkoutExModalVisible(true)}
+                          onSaveWorkout={handleSaveWorkoutSession}
+                          saveLabel="Finish & Save Session"
+                          renderExercise={(ex) => (
+                            <ExerciseSetLogger
+                              key={ex.id}
+                              exercise={ex}
+                              sets={activeWorkoutLogs[ex.id]}
+                              pastSets={getPreviousPerformance(ex.name, todayStr)}
+                              records={getRecords(ex.name)}
+                              {...loggerProps}
+                            />
+                          )}
                         />
-
-                        <TouchableOpacity style={[styles.primaryButton, { marginTop: 12 }]} onPress={handleSaveWorkoutSession}>
-                          <Text style={styles.primaryButtonText}>Finish & Save Session</Text>
-                        </TouchableOpacity>
                       </View>
                     )}
                   </View>
@@ -3630,7 +3766,7 @@ export default function App() {
               </View>
             ) : (
               routines.map(r => (
-                <View key={r.id} style={[styles.card, { borderLeftWidth: 5, borderLeftColor: r.color }]}>
+                <View key={r.id} style={[styles.card, { borderLeftWidth: 4, borderLeftColor: r.color }]}>
                   <View style={styles.rowBetween}>
                     <Text style={styles.cardTitle}>{r.name}</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -3644,11 +3780,27 @@ export default function App() {
                   </View>
 
                   <View style={{ marginTop: 10 }}>
-                    {r.exercises.map((ex, idx) => (
-                      <Text key={ex.id || idx} style={{ color: THEME.textMuted, fontSize: 13, marginBottom: 2 }}>
-                        • {ex.name} ({ex.defaultSets} sets)
-                      </Text>
-                    ))}
+                    {r.exercises.map((ex, idx) => {
+                      const muscle = resolveExerciseCategory(ex.name, customExerciseMuscles);
+                      return (
+                        <View key={ex.id || idx} style={styles.routineExRow}>
+                          <Text style={[styles.routineExText, { flex: 1 }]}>
+                            • {ex.name} ({ex.defaultSets} sets)
+                          </Text>
+                          {!muscle ? (
+                            <TouchableOpacity
+                              style={styles.unknownMuscleBtn}
+                              onPress={() => setMusclePickerTarget({ name: ex.name, mode: 'tag' })}
+                              activeOpacity={0.75}
+                            >
+                              <Text style={styles.unknownMuscleBtnText}>!</Text>
+                            </TouchableOpacity>
+                          ) : (
+                            <Text style={styles.routineExMuscleTag}>{muscle}</Text>
+                          )}
+                        </View>
+                      );
+                    })}
                   </View>
                 </View>
               ))
@@ -3836,89 +3988,6 @@ export default function App() {
                   ))
                 )}
               </>
-            )}
-          </View>
-        )}
-
-        {currentTab === 'addictions' && (
-          <View>
-            <View style={styles.rowBetween}>
-              <Text style={styles.viewTitle}>Habits</Text>
-              <TouchableOpacity style={styles.smallAccentBtn} onPress={() => setAddictionModalVisible(true)}>
-                <Ionicons name="add-sharp" size={18} color="#FFF" />
-                <Text style={styles.smallAccentBtnText}>New Habit</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.habitStreakBoard}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.habitStreakBoardTitle}>Streaks</Text>
-                <Ionicons name="flame" size={18} color="#F59E0B" />
-              </View>
-              {addictions.length === 0 ? (
-                <Text style={styles.habitStreakEmpty}>Add a habit to start a streak.</Text>
-              ) : (
-                addictions
-                  .map((tracker) => ({
-                    ...tracker,
-                    streak: getHabitStreak(tracker.history)
-                  }))
-                  .sort((a, b) => b.streak - a.streak)
-                  .map((tracker) => (
-                    <View key={tracker.id} style={styles.habitStreakRow}>
-                      <View style={[styles.habitStreakDot, { backgroundColor: tracker.color }]} />
-                      <Text style={styles.habitStreakName} numberOfLines={1}>{tracker.name}</Text>
-                      <Text style={styles.habitStreakValue}>
-                        {tracker.streak} day{tracker.streak === 1 ? '' : 's'}
-                      </Text>
-                    </View>
-                  ))
-              )}
-            </View>
-
-            {addictions.length === 0 ? (
-              <View style={styles.card}>
-                <Text style={{ color: THEME.textMuted, textAlign: 'center' }}>No habits yet. Add one to start tracking.</Text>
-              </View>
-            ) : (
-              addictions.map(tracker => {
-                const isCleanToday = !!tracker.history[todayStr];
-                const streak = getHabitStreak(tracker.history);
-                const totalDays = Object.keys(tracker.history).length;
-                return (
-                  <View key={tracker.id} style={[styles.card, { borderLeftWidth: 5, borderLeftColor: tracker.color }]}>
-                    <View style={styles.rowBetween}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.cardTitle}>{tracker.name}</Text>
-                        <Text style={styles.cardMutedText}>
-                          Streak: {streak} day{streak === 1 ? '' : 's'} · Total: {totalDays}
-                        </Text>
-                      </View>
-                      <TouchableOpacity onPress={() => handleDeleteAddiction(tracker.id)}>
-                        <Ionicons name="trash-outline" size={18} color="#EF4444" />
-                      </TouchableOpacity>
-                    </View>
-
-                    <TouchableOpacity
-                      style={[
-                        styles.cleanDayBtn,
-                        isCleanToday ? { backgroundColor: tracker.color } : { backgroundColor: THEME.surfaceLight }
-                      ]}
-                      onPress={() => handleToggleCleanDay(tracker.id)}
-                    >
-                      <Ionicons
-                        name={isCleanToday ? 'checkmark-circle' : 'ellipse-outline'}
-                        size={20}
-                        color={THEME.text}
-                        style={{ marginRight: 8 }}
-                      />
-                      <Text style={{ color: THEME.text, fontWeight: '700' }}>
-                        {isCleanToday ? 'Done Today' : 'Mark Done Today'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                );
-              })
             )}
           </View>
         )}
@@ -4487,42 +4556,142 @@ export default function App() {
         </View>
       </Modal>
 
-      <Modal visible={addictionModalVisible} animationType="fade" transparent>
+      {/* Add Exercise to Active Workout modal (opened from end of horizontal scroller) */}
+      <Modal
+        visible={addWorkoutExModalVisible}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setAddWorkoutExModalVisible(false)}
+      >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContainer}>
-            <Text style={styles.modalTitle}>New Habit</Text>
+            <View style={styles.modalHeaderRow}>
+              <Text style={styles.modalTitle}>Add Exercise</Text>
+              <TouchableOpacity onPress={() => setAddWorkoutExModalVisible(false)}>
+                <Ionicons name="close" size={22} color={THEME.text} />
+              </TouchableOpacity>
+            </View>
 
+            <Text style={styles.inputLabel}>Exercise name</Text>
             <TextInput
               style={styles.input}
-              placeholder="Habit name (e.g. No Sugar)"
-              placeholderTextColor="#666"
-              value={newAddictionName}
-              onChangeText={setNewAddictionName}
+              placeholder="e.g. Incline Dumbbell Press"
+              placeholderTextColor={THEME.textMuted}
+              value={spontaneousExInput}
+              onChangeText={(val) => {
+                setSpontaneousExInput(val);
+                setShowSpontaneousSuggestions(true);
+              }}
+              onSubmitEditing={() => handleAddExerciseToActiveWorkout()}
+              returnKeyType="done"
+              autoFocus
             />
 
-            <Text style={styles.inputLabel}>Color:</Text>
-            <View style={{ flexDirection: 'row', marginBottom: 16 }}>
-              {Object.keys(ROUTINE_COLORS).map(cName => (
+            {showSpontaneousSuggestions && filteredSpontaneousSuggestions.length > 0 && (
+              <View style={styles.suggestionsContainer}>
+                <ScrollView style={{ maxHeight: 140 }} keyboardShouldPersistTaps="handled">
+                  {filteredSpontaneousSuggestions.map((item, idx) => (
+                    <TouchableOpacity
+                      key={`${item}-${idx}`}
+                      style={styles.suggestionItem}
+                      onPress={() => {
+                        setSpontaneousExInput(item);
+                        setShowSpontaneousSuggestions(false);
+                      }}
+                    >
+                      <Text style={{ color: THEME.text, fontSize: 13 }}>{item}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
+            <Text style={styles.inputLabel}>Number of sets</Text>
+            <View style={styles.stepperRow}>
+              <TouchableOpacity
+                style={styles.stepperBtn}
+                onPress={() => {
+                  const cur = parseInt(spontaneousSetsInput, 10) || DEFAULT_SETS;
+                  setSpontaneousSetsInput(String(Math.max(1, cur - 1)));
+                }}
+              >
+                <Ionicons name="remove" size={18} color={THEME.text} />
+              </TouchableOpacity>
+              <TextInput
+                style={styles.stepperInput}
+                keyboardType="numeric"
+                value={spontaneousSetsInput}
+                onChangeText={setSpontaneousSetsInput}
+              />
+              <TouchableOpacity
+                style={styles.stepperBtn}
+                onPress={() => {
+                  const cur = parseInt(spontaneousSetsInput, 10) || DEFAULT_SETS;
+                  setSpontaneousSetsInput(String(Math.min(20, cur + 1)));
+                }}
+              >
+                <Ionicons name="add" size={18} color={THEME.text} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 16 }}>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: THEME.surfaceLight }]}
+                onPress={() => setAddWorkoutExModalVisible(false)}
+              >
+                <Text style={{ color: THEME.text }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: THEME.accent, marginLeft: 8 }]}
+                onPress={() => handleAddExerciseToActiveWorkout()}
+              >
+                <Text style={{ color: '#FFF', fontWeight: '700' }}>Add Exercise</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Muscle group picker for unknown exercises */}
+      <Modal
+        visible={!!musclePickerTarget}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setMusclePickerTarget(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContainer}>
+            <View style={styles.modalHeaderRow}>
+              <Text style={styles.modalTitle}>Tag Muscle Group</Text>
+              <TouchableOpacity onPress={() => setMusclePickerTarget(null)}>
+                <Ionicons name="close" size={22} color={THEME.text} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.cardMutedText}>
+              Which muscle does{' '}
+              <Text style={{ color: THEME.text, fontWeight: '700' }}>{musclePickerTarget?.name}</Text>
+              {' '}primarily train?
+            </Text>
+
+            <View style={styles.muscleChipGrid}>
+              {RECOVERY_CATEGORIES.map((cat) => (
                 <TouchableOpacity
-                  key={cName}
-                  style={[
-                    styles.colorDot,
-                    { backgroundColor: ROUTINE_COLORS[cName] },
-                    newAddictionColor === cName && styles.colorDotSelected
-                  ]}
-                  onPress={() => setNewAddictionColor(cName)}
-                />
+                  key={cat}
+                  style={styles.muscleChipBtn}
+                  onPress={() => handleConfirmMusclePicker(cat)}
+                  activeOpacity={0.75}
+                >
+                  <Text style={styles.muscleChipText}>{cat}</Text>
+                </TouchableOpacity>
               ))}
             </View>
 
-            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 12 }}>
-              <TouchableOpacity style={[styles.modalBtn, { backgroundColor: THEME.surfaceLight }]} onPress={() => setAddictionModalVisible(false)}>
-                <Text style={{ color: THEME.text }}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.modalBtn, { backgroundColor: THEME.accent, marginLeft: 8 }]} onPress={handleCreateAddiction}>
-                <Text style={{ color: THEME.text, fontWeight: '700' }}>Save</Text>
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              style={[styles.modalBtn, { backgroundColor: THEME.surfaceLight, marginTop: 14, alignSelf: 'flex-end' }]}
+              onPress={() => setMusclePickerTarget(null)}
+            >
+              <Text style={{ color: THEME.text }}>Cancel</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -4814,11 +4983,6 @@ export default function App() {
           <Ionicons name="stats-chart" size={20} color={currentTab === 'history' ? THEME.accent : THEME.textMuted} />
           <Text style={[styles.tabLabel, currentTab === 'history' && styles.tabLabelActive]}>History</Text>
         </TouchableOpacity>
-
-        <TouchableOpacity style={styles.tabItem} onPress={() => setCurrentTab('addictions')}>
-          <Ionicons name="flame" size={20} color={currentTab === 'addictions' ? THEME.accent : THEME.textMuted} />
-          <Text style={[styles.tabLabel, currentTab === 'addictions' && styles.tabLabelActive]}>Habits</Text>
-        </TouchableOpacity>
       </View>
 
     </View>
@@ -4855,12 +5019,12 @@ const buildStyles = () => StyleSheet.create({
     borderBottomWidth: 1,
     backgroundColor: THEME.background,
     paddingVertical: 14,
-    borderBottomColor: 'transparent',
+    borderBottomColor: THEME.border,
   },
   headerTitle: {
     color: THEME.text,
     fontWeight: '800',
-    fontSize: 24,
+    fontSize: 22,
     letterSpacing: -0.5,
   },
   headerSubtitle: {
@@ -4880,8 +5044,8 @@ const buildStyles = () => StyleSheet.create({
     backgroundColor: THEME.accent,
     marginBottom: 12,
     marginTop: 4,
-    borderRadius: 18,
-    paddingVertical: 16,
+    borderRadius: 12,
+    paddingVertical: 15,
     ...glowShadow(),
   },
   spontaneousLaunchBtnText: {
@@ -4903,12 +5067,11 @@ const buildStyles = () => StyleSheet.create({
     borderColor: THEME.border,
     paddingVertical: 10,
     marginRight: 8,
-    borderRadius: 14,
+    borderRadius: 10,
   },
   historyPaneBtnActive: {
     backgroundColor: THEME.accent,
     borderColor: THEME.accent,
-    ...glowShadow(),
   },
   historyPaneBtnText: {
     color: THEME.textMuted,
@@ -4931,12 +5094,11 @@ const buildStyles = () => StyleSheet.create({
     paddingVertical: 9,
     alignItems: 'center',
     marginRight: 8,
-    borderRadius: 14,
+    borderRadius: 10,
   },
   todayPaneBtnActive: {
     backgroundColor: THEME.accent,
     borderColor: THEME.accent,
-    ...glowShadow(),
   },
   todayPaneBtnText: {
     color: THEME.textMuted,
@@ -4948,11 +5110,11 @@ const buildStyles = () => StyleSheet.create({
   },
   recoveryPanelCard: {
     backgroundColor: THEME.surface,
-    padding: 18,
+    padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 20,
+    borderColor: THEME.border,
+    borderRadius: 14,
     ...SHADOW_CARD,
   },
   recoveryPanelTitle: {
@@ -5033,8 +5195,8 @@ const buildStyles = () => StyleSheet.create({
     padding: 18,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 20,
+    borderColor: THEME.border,
+    borderRadius: 14,
     ...SHADOW_CARD,
   },
   weeklySetsTitle: {
@@ -5083,8 +5245,8 @@ const buildStyles = () => StyleSheet.create({
     padding: 18,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 20,
+    borderColor: THEME.border,
+    borderRadius: 14,
     ...SHADOW_CARD,
   },
   motivationCard: {
@@ -5092,8 +5254,8 @@ const buildStyles = () => StyleSheet.create({
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 20,
+    borderColor: THEME.border,
+    borderRadius: 14,
     ...SHADOW_CARD,
   },
   reportCard: {
@@ -5101,8 +5263,8 @@ const buildStyles = () => StyleSheet.create({
     padding: 14,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 20,
+    borderColor: THEME.border,
+    borderRadius: 14,
     ...SHADOW_CARD,
   },
   reportCardTitle: {
@@ -5279,8 +5441,8 @@ const buildStyles = () => StyleSheet.create({
     padding: 14,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 20,
+    borderColor: THEME.border,
+    borderRadius: 14,
     ...SHADOW_CARD,
   },
   habitStreakBoardTitle: {
@@ -5335,7 +5497,7 @@ const buildStyles = () => StyleSheet.create({
     borderBottomColor: THEME.border,
   },
   lastNightLabel: {
-    color: '#A78BFA',
+    color: THEME.accentAlt,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -5366,7 +5528,7 @@ const buildStyles = () => StyleSheet.create({
     marginBottom: 10,
   },
   chartSectionLabel: {
-    color: '#A78BFA',
+    color: THEME.accentAlt,
     fontSize: 12,
     fontWeight: '700',
     letterSpacing: 0.6,
@@ -5523,8 +5685,8 @@ const buildStyles = () => StyleSheet.create({
     padding: 18,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 20,
+    borderColor: THEME.border,
+    borderRadius: 14,
     ...SHADOW_CARD,
   },
   supplementsTitle: {
@@ -5595,8 +5757,8 @@ const buildStyles = () => StyleSheet.create({
     padding: 14,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 20,
+    borderColor: THEME.border,
+    borderRadius: 14,
   },
   cardTitle: {
     color: THEME.text,
@@ -5663,7 +5825,7 @@ const buildStyles = () => StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     borderColor: THEME.success,
-    borderRadius: 20,
+    borderRadius: 14,
     ...SHADOW_CARD,
   },
   completedBannerTitle: {
@@ -5711,8 +5873,8 @@ const buildStyles = () => StyleSheet.create({
     padding: 14,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 20,
+    borderColor: THEME.border,
+    borderRadius: 14,
   },
   dayText: {
     color: THEME.text,
@@ -5740,8 +5902,8 @@ const buildStyles = () => StyleSheet.create({
   modalContainer: {
     backgroundColor: THEME.surface,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 26,
+    borderColor: THEME.border,
+    borderRadius: 18,
     padding: 20,
     ...SHADOW_CARD,
   },
@@ -6266,23 +6428,21 @@ const buildStyles = () => StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-around',
     position: 'absolute',
-    backgroundColor: 'rgba(21,21,31,0.96)',
-    borderTopWidth: 0,
-    borderWidth: 1,
-    borderColor: THEME.border,
-    borderRadius: 28,
-    left: 14,
-    right: 14,
-    bottom: 14,
-    paddingVertical: 10,
-    ...SHADOW_CARD,
+    backgroundColor: THEME.surface,
+    borderTopWidth: 1,
+    borderTopColor: THEME.border,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingTop: 10,
   },
   tabItem: {
     alignItems: 'center',
+    flex: 1,
   },
   tabLabel: {
     color: THEME.textMuted,
-    marginTop: 2,
+    marginTop: 3,
     fontSize: 11,
     fontWeight: '600',
   },
@@ -6293,7 +6453,7 @@ const buildStyles = () => StyleSheet.create({
 
   prBanner: {
     position: 'absolute',
-    top: 66,
+    top: 64,
     left: 16,
     right: 16,
     zIndex: 100,
@@ -6302,17 +6462,25 @@ const buildStyles = () => StyleSheet.create({
     backgroundColor: THEME.bannerBg,
     borderWidth: 1,
     borderColor: THEME.accent,
-    borderRadius: 20,
-    padding: 14,
-    ...glowShadow(),
+    borderRadius: 12,
+    padding: 12,
+    ...SHADOW_CARD,
   },
-  prBannerEmoji: { fontSize: 30, marginRight: 12 },
-  prBannerTitle: { color: '#FFF', fontSize: 17, fontWeight: '900', letterSpacing: 1 },
-  prBannerSub: { color: '#D9CCFF', fontSize: 12, marginTop: 2, fontWeight: '600' },
+  prBannerIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: THEME.accentMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  prBannerTitle: { color: THEME.text, fontSize: 15, fontWeight: '800', letterSpacing: 0.2 },
+  prBannerSub: { color: THEME.textMuted, fontSize: 12, marginTop: 2, fontWeight: '600' },
   prBadge: {
     width: 28,
     height: 22,
-    borderRadius: 8,
+    borderRadius: 6,
     backgroundColor: THEME.accent,
     alignItems: 'center',
     justifyContent: 'center',
@@ -6321,10 +6489,10 @@ const buildStyles = () => StyleSheet.create({
   overloadChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(34, 211, 238, 0.10)',
+    backgroundColor: withAlpha(THEME.accentAlt, 0.10),
     borderWidth: 1,
-    borderColor: 'rgba(34, 211, 238, 0.35)',
-    borderRadius: 12,
+    borderColor: withAlpha(THEME.accentAlt, 0.30),
+    borderRadius: 10,
     paddingVertical: 8,
     paddingHorizontal: 10,
     marginTop: 8,
@@ -6339,9 +6507,217 @@ const buildStyles = () => StyleSheet.create({
   volRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 14 },
   volCol: { flex: 1, alignItems: 'center' },
   volValue: { color: THEME.textMuted, fontSize: 9, fontWeight: '700', height: 14 },
-  volTrack: { width: 18, height: 90, justifyContent: 'flex-end', backgroundColor: THEME.surfaceLight, borderRadius: 9, overflow: 'hidden' },
-  volFill: { width: '100%', borderRadius: 9 },
+  volTrack: { width: 18, height: 90, justifyContent: 'flex-end', backgroundColor: THEME.surfaceLight, borderRadius: 6, overflow: 'hidden' },
+  volFill: { width: '100%', borderRadius: 6 },
   volLabel: { color: THEME.textMuted, fontSize: 9, fontWeight: '600', marginTop: 6 },
+
+  // Routines unknown muscle exclamation badge
+  routineExRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  routineExText: {
+    color: THEME.textMuted,
+    fontSize: 13,
+    marginRight: 8,
+  },
+  routineExMuscleTag: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  unknownMuscleBtn: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: withAlpha('#F5A524', 0.16),
+    borderWidth: 1,
+    borderColor: '#F5A524',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unknownMuscleBtnText: {
+    color: '#F5A524',
+    fontSize: 12,
+    fontWeight: '900',
+    lineHeight: 14,
+  },
+
+  // Horizontal workout pager
+  pagerWrap: {
+    marginTop: 8,
+  },
+  pagerTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  pagerCounterText: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
+  pagerMuscleBadge: {
+    marginLeft: 8,
+    backgroundColor: THEME.accentMuted,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  pagerMuscleText: {
+    color: THEME.accent,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  pagerNavBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pagerNavBtnDisabled: {
+    opacity: 0.4,
+  },
+  pagerDotsRow: {
+    marginBottom: 10,
+  },
+  pagerDotPill: {
+    minWidth: 26,
+    height: 24,
+    borderRadius: 6,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 7,
+    marginRight: 6,
+  },
+  pagerDotPillDone: {
+    borderColor: THEME.success,
+    backgroundColor: THEME.successMuted,
+  },
+  pagerDotPillActive: {
+    backgroundColor: THEME.accent,
+    borderColor: THEME.accent,
+  },
+  pagerDotFinish: {
+    paddingHorizontal: 9,
+  },
+  pagerDotText: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  pagerDotTextActive: {
+    color: '#FFF',
+  },
+  pagerSlide: {
+    paddingRight: 2,
+  },
+  pagerEndSlide: {
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 8,
+  },
+  pagerEndHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  pagerEndTitle: {
+    color: THEME.text,
+    fontSize: 16,
+    fontWeight: '800',
+    marginLeft: 8,
+  },
+  pagerEndSub: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    marginBottom: 6,
+  },
+  pagerAddExBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: THEME.surface,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 10,
+    paddingVertical: 12,
+  },
+  pagerAddExBtnText: {
+    color: THEME.text,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+
+  // Stepper & Muscle picker modals
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  stepperBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperInput: {
+    width: 64,
+    height: 40,
+    marginHorizontal: 10,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 10,
+    color: THEME.text,
+    fontSize: 16,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  muscleChipGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginTop: 14,
+    marginHorizontal: -4,
+  },
+  muscleChipBtn: {
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    margin: 4,
+  },
+  muscleChipText: {
+    color: THEME.text,
+    fontSize: 13,
+    fontWeight: '700',
+  },
 });
 
 const styles = buildStyles();
