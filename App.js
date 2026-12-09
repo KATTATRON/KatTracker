@@ -736,22 +736,21 @@ const isNewRecord = (set, records) => {
   return w > records.maxWeight || calcE1RM(w, r) > records.e1rm + 0.01;
 };
 
-// Progressive overload: hit 10+ reps -> add weight, otherwise add a rep
-const getOverloadSuggestion = (pastSets) => {
-  const working = (pastSets || []).filter((s) => !s?.warmup);
+// Progressive overload: per-set target based on the matching set from last session
+const getOverloadSuggestion = (pastSets, workingIndex = 0) => {
+  const working = (pastSets || []).filter(
+    (s) => !s?.warmup && ((parseFloat(s?.weight) > 0) || (parseInt(s?.reps, 10) > 0))
+  );
   if (working.length === 0) return null;
-  let top = null;
-  working.forEach((s) => {
-    const weight = parseFloat(s.weight) || 0;
-    const reps = parseInt(s.reps, 10) || 0;
-    if (!top || weight > top.weight || (weight === top.weight && reps > top.reps)) top = { weight, reps };
-  });
-  if (!top || top.weight <= 0 || top.reps <= 0) return null;
-  if (top.reps >= 10) {
-    const inc = top.weight >= 20 ? 2.5 : 1;
-    return { weight: top.weight + inc, reps: 8, kind: 'weight' };
+  const ref = working[workingIndex] || working[working.length - 1];
+  const weight = parseFloat(ref.weight) || 0;
+  const reps = parseInt(ref.reps, 10) || 0;
+  if (weight <= 0 || reps <= 0) return null;
+  if (reps >= 10) {
+    const inc = weight >= 20 ? 2.5 : 1;
+    return { weight: weight + inc, reps: 8, kind: 'weight' };
   }
-  return { weight: top.weight, reps: top.reps + 1, kind: 'reps' };
+  return { weight, reps: reps + 1, kind: 'reps' };
 };
 
 const getWeeklyStats = (historyObj, weeks = 8) => {
@@ -888,17 +887,32 @@ function ExerciseSetLogger({
   onPR
 }) {
   const rowCount = sets?.length || 0;
-  const suggestion = useMemo(() => getOverloadSuggestion(pastSets), [pastSets]);
-  const hasOpenSets = (sets || []).some((st) => !st.done);
+
+  // Next open, unfilled working set (advances as each set is filled or checked off)
+  const targetSet = useMemo(() => {
+    let wPos = 0;
+    for (let i = 0; i < (sets || []).length; i += 1) {
+      const st = sets[i];
+      if (!st || st.warmup) continue;
+      const hasBoth = String(st.weight ?? '').trim() !== '' && String(st.reps ?? '').trim() !== '';
+      if (!st.done && !hasBoth) {
+        return { index: i, workingPos: wPos };
+      }
+      wPos += 1;
+    }
+    return null;
+  }, [sets]);
+
+  const suggestion = useMemo(
+    () => (targetSet ? getOverloadSuggestion(pastSets, targetSet.workingPos) : null),
+    [pastSets, targetSet]
+  );
 
   const applySuggestion = () => {
-    if (!suggestion) return;
+    if (!suggestion || !targetSet) return;
     haptic(15);
-    (sets || []).forEach((st, idx) => {
-      if (st.done || st.warmup) return;
-      onUpdateCell(exercise.id, idx, 'weight', fmtKg(suggestion.weight));
-      onUpdateCell(exercise.id, idx, 'reps', String(suggestion.reps));
-    });
+    onUpdateCell(exercise.id, targetSet.index, 'weight', fmtKg(suggestion.weight));
+    onUpdateCell(exercise.id, targetSet.index, 'reps', String(suggestion.reps));
   };
 
   const handleToggle = (setIndex) => {
@@ -939,13 +953,13 @@ function ExerciseSetLogger({
         <Text style={styles.prevHint}>No previous log for this exercise</Text>
       )}
 
-      {suggestion && hasOpenSets ? (
+      {suggestion && targetSet ? (
         <TouchableOpacity style={styles.overloadChip} onPress={applySuggestion} activeOpacity={0.8}>
           <Ionicons name="trending-up" size={14} color={THEME.accentAlt} />
           <Text style={styles.overloadChipText}>
             {suggestion.kind === 'weight'
-              ? `Ready to level up: ${fmtKg(suggestion.weight)} kg × ${suggestion.reps}`
-              : `Beat last time: ${fmtKg(suggestion.weight)} kg × ${suggestion.reps}`}
+              ? `Set ${targetSet.workingPos + 1} · Level up: ${fmtKg(suggestion.weight)} kg × ${suggestion.reps}`
+              : `Set ${targetSet.workingPos + 1} · Beat last time: ${fmtKg(suggestion.weight)} kg × ${suggestion.reps}`}
           </Text>
           <Text style={styles.overloadChipAction}>TAP TO FILL</Text>
         </TouchableOpacity>
