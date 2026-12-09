@@ -3727,14 +3727,16 @@ export default function App() {
                   </View>
                 )}
 
-                <TouchableOpacity
-                  style={styles.spontaneousLaunchBtn}
-                  onPress={handleStartSpontaneousSession}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons name="flash-sharp" size={18} color="#FFF" style={{ marginRight: 8 }} />
-                  <Text style={styles.spontaneousLaunchBtnText}>Start Spontaneous Session</Text>
-                </TouchableOpacity>
+                {!isGymDayChecked && (
+                  <TouchableOpacity
+                    style={styles.spontaneousLaunchBtn}
+                    onPress={handleStartSpontaneousSession}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="flash-sharp" size={18} color="#FFF" style={{ marginRight: 8 }} />
+                    <Text style={styles.spontaneousLaunchBtnText}>Start Spontaneous Session</Text>
+                  </TouchableOpacity>
+                )}
               </>
             )}
           </View>
