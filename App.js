@@ -573,7 +573,7 @@ const getBestGymWeek = (historyObj = {}) => {
   return best;
 };
 
-const emptySet = (weight = '', reps = '') => ({ weight, reps, done: false, warmup: false });
+const emptySet = (weight = '', reps = '') => ({ weight, reps, done: false, warmup: false, rir: null });
 
 const buildEmptySets = (count) =>
   Array.from({ length: Math.max(1, count || 1) }, () => emptySet());
@@ -880,6 +880,7 @@ function ExerciseSetLogger({
   onUpdateCell,
   onToggleDone,
   onToggleWarmup,
+  onOpenRir,
   onAddSet,
   onRemoveSet,
   onTriggerTimer,
@@ -932,7 +933,7 @@ function ExerciseSetLogger({
       {pastSets ? (
         <Text style={styles.prevHint}>
           Last session:{' '}
-          {pastSets.map((s) => `${s.warmup ? 'W ' : ''}${s.weight || 0}×${s.reps || 0}`).join(' · ')}
+          {pastSets.map((s) => `${s.warmup ? 'W ' : ''}${s.weight || 0}×${s.reps || 0}${s.rir != null ? ` (${s.rir} RIR)` : ''}`).join(' · ')}
         </Text>
       ) : (
         <Text style={styles.prevHint}>No previous log for this exercise</Text>
@@ -951,15 +952,17 @@ function ExerciseSetLogger({
       ) : null}
 
       <View style={[styles.logMetricsRowHeader, { marginBottom: 6, marginTop: 10 }]}>
-        <Text style={[styles.columnLabel, { width: 72, textAlign: 'left' }]}>Set</Text>
-        <Text style={[styles.columnLabel, { flex: 1, marginRight: 8 }]}>KG Weight</Text>
-        <Text style={[styles.columnLabel, { flex: 1, marginRight: 8 }]}>Reps Done</Text>
-        <Text style={[styles.columnLabel, { width: 40 }]}>Timer</Text>
+        <Text style={[styles.columnLabel, { width: 68, textAlign: 'left' }]}>Set</Text>
+        <Text style={[styles.columnLabel, { flex: 1, marginRight: 6 }]}>KG</Text>
+        <Text style={[styles.columnLabel, { flex: 1, marginRight: 6 }]}>Reps</Text>
+        <Text style={[styles.columnLabel, { width: 42, marginRight: 6 }]}>RIR</Text>
+        <Text style={[styles.columnLabel, { width: 34 }]}>Timer</Text>
       </View>
 
       {Array.from({ length: rowCount }).map((_, setIndex) => {
         const isSetDone = sets?.[setIndex]?.done || false;
         const isWarmup = !!sets?.[setIndex]?.warmup;
+        const rirVal = sets?.[setIndex]?.rir;
         if (!isWarmup) workingSetNum += 1;
         const setBadgeLabel = isWarmup ? 'W' : String(workingSetNum);
         const past = pastSets?.[setIndex];
@@ -989,7 +992,7 @@ function ExerciseSetLogger({
               >
                 <Text style={[styles.warmupToggleText, isWarmup && styles.warmupToggleTextActive]}>W</Text>
               </TouchableOpacity>
-              <View style={{ flex: 1, marginRight: 8 }}>
+              <View style={{ flex: 1, marginRight: 6 }}>
                 <TextInput
                   style={[styles.logInputCompact, isSetDone && styles.logInputDisabled]}
                   placeholder="0.0"
@@ -1000,7 +1003,7 @@ function ExerciseSetLogger({
                   onChangeText={(val) => onUpdateCell(exercise.id, setIndex, 'weight', val)}
                 />
               </View>
-              <View style={{ flex: 1, marginRight: 8 }}>
+              <View style={{ flex: 1, marginRight: 6 }}>
                 <TextInput
                   style={[styles.logInputCompact, isSetDone && styles.logInputDisabled]}
                   placeholder="0"
@@ -1011,6 +1014,15 @@ function ExerciseSetLogger({
                   onChangeText={(val) => onUpdateCell(exercise.id, setIndex, 'reps', val)}
                 />
               </View>
+              <TouchableOpacity
+                style={[styles.rirBtn, rirVal != null && styles.rirBtnActive]}
+                onPress={() => { haptic(8); onOpenRir && onOpenRir(exercise.id, setIndex, exercise.name, rirVal); }}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.rirBtnText, rirVal != null && styles.rirBtnTextActive]}>
+                  {rirVal != null ? `${rirVal}` : 'RIR'}
+                </Text>
+              </TouchableOpacity>
               {isSetDone && !isWarmup && isNewRecord(sets?.[setIndex], records) ? (
                 <View style={styles.prBadge}><Text style={styles.prBadgeText}>PR</Text></View>
               ) : (
@@ -1274,6 +1286,7 @@ export default function App() {
   const [musclePickerTarget, setMusclePickerTarget] = useState(null);
   const [musclePickerSelected, setMusclePickerSelected] = useState([]);
   const [musclePickerExpanded, setMusclePickerExpanded] = useState(null);
+  const [rirPickerTarget, setRirPickerTarget] = useState(null);
   const [expandedRecoveryGroups, setExpandedRecoveryGroups] = useState({});
   const [expandedWeeklyGroups, setExpandedWeeklyGroups] = useState({});
 
@@ -2163,7 +2176,8 @@ export default function App() {
           weight: parseFloat(s.weight) || 0,
           reps: parseInt(s.reps, 10) || 0,
           done: !!s.done,
-          ...(s.warmup ? { warmup: true } : {})
+          ...(s.warmup ? { warmup: true } : {}),
+          ...(s.rir != null ? { rir: s.rir } : {})
         }));
         return {
           name: ex.name,
@@ -2294,7 +2308,8 @@ export default function App() {
           weight: s.weight != null ? String(s.weight) : '',
           reps: s.reps != null ? String(s.reps) : '',
           done: !!s.done,
-          warmup: !!s.warmup
+          warmup: !!s.warmup,
+          rir: s.rir != null ? s.rir : null
         }))
         : [emptySet()];
     });
@@ -2537,6 +2552,20 @@ export default function App() {
       updated[exId] = row;
       return updated;
     });
+  };
+
+  const handleSelectRir = (value) => {
+    if (!rirPickerTarget) return;
+    const { exId, setIndex } = rirPickerTarget;
+    setActiveWorkoutLogs((prev) => {
+      const updated = { ...prev };
+      const row = [...(updated[exId] || [])];
+      if (!row[setIndex]) row[setIndex] = emptySet();
+      row[setIndex] = { ...row[setIndex], rir: value };
+      updated[exId] = row;
+      return updated;
+    });
+    setRirPickerTarget(null);
   };
 
   const handleAddSet = (exId) => {
@@ -3178,6 +3207,7 @@ export default function App() {
     onUpdateCell: handleUpdateLogCell,
     onToggleDone: handleToggleSetComplete,
     onToggleWarmup: handleToggleSetWarmup,
+    onOpenRir: (exId, setIndex, exName, current) => setRirPickerTarget({ exId, setIndex, exName, current }),
     onAddSet: handleAddSet,
     onRemoveSet: handleRemoveSet,
     onTriggerTimer: handleTriggerTimer,
@@ -4404,7 +4434,7 @@ export default function App() {
                             return (
                               <View key={sIdx} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: 2 }}>
                                 <Text style={{ color: set.warmup ? '#F5A524' : THEME.textMuted, fontSize: 13 }}>
-                                  {set.warmup ? 'Warmup' : `Set ${sIdx + 1}`}: {set.weight} KG × {set.reps} reps
+                                  {set.warmup ? 'Warmup' : `Set ${sIdx + 1}`}: {set.weight} KG × {set.reps} reps{set.rir != null ? ` · ${set.rir} RIR` : ''}
                                 </Text>
                                 {diffTag}
                               </View>
@@ -4784,6 +4814,64 @@ export default function App() {
                 <Text style={{ color: '#FFF', fontWeight: '700' }}>
                   Save{musclePickerSelected.length > 0 ? ` (${musclePickerSelected.length})` : ''}
                 </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Compact RIR (Reps in Reserve) picker */}
+      <Modal
+        visible={!!rirPickerTarget}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setRirPickerTarget(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContainer}>
+            <View style={styles.modalHeaderRow}>
+              <Text style={styles.modalTitle}>Reps in Reserve (RIR)</Text>
+              <TouchableOpacity onPress={() => setRirPickerTarget(null)}>
+                <Ionicons name="close" size={22} color={THEME.text} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.cardMutedText}>
+              {rirPickerTarget?.exName} · Set {(rirPickerTarget?.setIndex ?? 0) + 1}
+            </Text>
+
+            <View style={styles.rirOptionRow}>
+              {[1, 2, 3].map((val) => {
+                const active = rirPickerTarget?.current === val;
+                return (
+                  <TouchableOpacity
+                    key={val}
+                    style={[styles.rirOptionBtn, active && styles.rirOptionBtnActive]}
+                    onPress={() => handleSelectRir(val)}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.rirOptionNum, active && { color: '#FFF' }]}>{val}</Text>
+                    <Text style={[styles.rirOptionSub, active && { color: '#FFF' }]}>
+                      {val === 1 ? '1 left' : `${val} left`}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 14 }}>
+              {rirPickerTarget?.current != null ? (
+                <TouchableOpacity
+                  style={[styles.modalBtn, { backgroundColor: THEME.surfaceLight, marginRight: 'auto' }]}
+                  onPress={() => handleSelectRir(null)}
+                >
+                  <Text style={{ color: THEME.danger, fontWeight: '700' }}>Clear</Text>
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: THEME.surfaceLight }]}
+                onPress={() => setRirPickerTarget(null)}
+              >
+                <Text style={{ color: THEME.text }}>Cancel</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -6199,7 +6287,7 @@ const buildStyles = () => StyleSheet.create({
     opacity: 0.6,
   },
   setCheckBtn: {
-    width: 38,
+    width: 36,
     height: 44,
     borderRadius: 10,
     borderWidth: 1,
@@ -6207,7 +6295,7 @@ const buildStyles = () => StyleSheet.create({
     backgroundColor: THEME.surfaceLight,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 8,
+    marginRight: 6,
   },
   setCheckBtnWarmup: {
     borderColor: '#F5A524',
@@ -6223,7 +6311,7 @@ const buildStyles = () => StyleSheet.create({
     fontWeight: '700',
   },
   warmupToggleBtn: {
-    width: 28,
+    width: 26,
     height: 44,
     borderRadius: 8,
     borderWidth: 1,
@@ -6231,7 +6319,7 @@ const buildStyles = () => StyleSheet.create({
     backgroundColor: THEME.surfaceLight,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 8,
+    marginRight: 6,
   },
   warmupToggleBtnActive: {
     borderColor: '#F5A524',
@@ -6245,6 +6333,60 @@ const buildStyles = () => StyleSheet.create({
   warmupToggleTextActive: {
     color: '#F5A524',
   },
+  rirBtn: {
+    width: 42,
+    height: 44,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: THEME.surfaceLight,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 6,
+  },
+  rirBtnActive: {
+    borderColor: THEME.accent,
+    backgroundColor: THEME.accentMuted,
+  },
+  rirBtnText: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  rirBtnTextActive: {
+    color: THEME.accent,
+    fontSize: 15,
+  },
+  rirOptionRow: {
+    flexDirection: 'row',
+    marginTop: 14,
+    marginHorizontal: -4,
+  },
+  rirOptionBtn: {
+    flex: 1,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginHorizontal: 4,
+  },
+  rirOptionBtnActive: {
+    backgroundColor: THEME.accent,
+    borderColor: THEME.accent,
+  },
+  rirOptionNum: {
+    color: THEME.text,
+    fontSize: 22,
+    fontWeight: '900',
+  },
+  rirOptionSub: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 2,
+  },
   logInputCompact: {
     backgroundColor: THEME.surfaceLight,
     color: THEME.text,
@@ -6252,7 +6394,7 @@ const buildStyles = () => StyleSheet.create({
     borderWidth: 1,
     borderColor: THEME.border,
     height: 44,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 8,
     fontSize: 16,
     fontWeight: '700',
@@ -6262,7 +6404,7 @@ const buildStyles = () => StyleSheet.create({
     backgroundColor: THEME.surfaceRaised,
   },
   timerTriggerBtn: {
-    width: 40,
+    width: 34,
     height: 44,
     justifyContent: 'center',
     alignItems: 'center',
