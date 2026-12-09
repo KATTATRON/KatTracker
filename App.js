@@ -94,6 +94,7 @@ const RECOVERY_CATEGORIES = ['Chest', 'Back', 'Lower Back', 'Shoulders', 'Biceps
 const MUSCLE_SUBGROUPS = {
   Chest: ['Upper Chest', 'Middle Chest'],
   Back: ['Lats', 'Traps', 'Rhomboids'],
+  Shoulders: ['Front Delt', 'Side Delt', 'Rear Delt'],
   Legs: ['Quads', 'Glutes', 'Adductors', 'Hamstrings', 'Calves'],
 };
 const GENERIC_PARENT_GROUPS = Object.keys(MUSCLE_SUBGROUPS);
@@ -3455,7 +3456,7 @@ export default function App() {
 
                 <View style={styles.weeklySetsCard}>
                   <Text style={styles.weeklySetsTitle}>Weighted sets this week</Text>
-                  <Text style={styles.weeklySetsHint}>Resets every Monday · Tap Chest, Back or Legs to expand</Text>
+                  <Text style={styles.weeklySetsHint}>Resets every Monday · Tap a group with › to expand</Text>
 
                   {weeklySetsMatrix.map((item) => {
                     const hasSubs = item.subItems && item.subItems.length > 0;
