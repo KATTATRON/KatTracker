@@ -97,7 +97,9 @@ export const SORTED_MONSTER_CARDS = [...MONSTER_CARDS].sort((a, b) => {
 export const defaultMonsterState = () => ({
   collection: {}, // { [cardId]: count }
   scansByDate: {}, // { 'YYYY-MM-DD': count }
-  soldCoins: 0
+  soldCoins: 0,
+  cosmoUnlocked: false,
+  bonusCoins: 0
 });
 
 export const sanitizeMonsterState = (raw) => {
@@ -116,7 +118,9 @@ export const sanitizeMonsterState = (raw) => {
   return {
     collection,
     scansByDate,
-    soldCoins: Math.max(0, parseInt(raw.soldCoins, 10) || 0)
+    soldCoins: Math.max(0, parseInt(raw.soldCoins, 10) || 0),
+    cosmoUnlocked: !!raw.cosmoUnlocked,
+    bonusCoins: Math.max(0, parseInt(raw.bonusCoins, 10) || 0)
   };
 };
 
@@ -227,7 +231,7 @@ export function MonsterCanSvg({ card, width = 62, height = 96, dimmed = false })
 }
 
 // ---------- Pack Opening Modal ----------
-export function MonsterPackModal({ visible, onClose, photoUri, monsterState, onAddCard, onSellCard }) {
+export function MonsterPackModal({ visible, onClose, photoUri, monsterState, onAddCard, onSellCard, onPackOpened, skipScan }) {
   const [stage, setStage] = useState('scan'); // scan | pack | reveal
   const [pulled, setPulled] = useState(null);
   const [resolved, setResolved] = useState(null); // 'added' | 'sold' | null
@@ -236,7 +240,7 @@ export function MonsterPackModal({ visible, onClose, photoUri, monsterState, onA
 
   useEffect(() => {
     if (visible) {
-      setStage('scan');
+      setStage(skipScan ? 'pack' : 'scan');
       setPulled(null);
       setResolved(null);
       shake.setValue(0);
@@ -255,6 +259,7 @@ export function MonsterPackModal({ visible, onClose, photoUri, monsterState, onA
   };
 
   const ripOpen = () => {
+    if (onPackOpened) onPackOpened();
     const card = rollMonsterCard();
     setPulled(card);
     setStage('reveal');

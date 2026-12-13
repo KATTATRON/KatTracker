@@ -2985,6 +2985,11 @@ export default function App() {
   };
 
   const handleScanMonster = async () => {
+    if (monsterState?.cosmoUnlocked) {
+      setMonsterPackPhotoUri(null);
+      setMonsterPackVisible(true);
+      return;
+    }
     const today = getLocalDateString();
     const usedToday = monsterState?.scansByDate?.[today] || 0;
     if (usedToday >= MAX_MONSTER_SCANS_PER_DAY) {
@@ -3007,17 +3012,22 @@ export default function App() {
           const finish = (value) => {
             if (settled) return;
             settled = true;
+            window.removeEventListener('focus', onFocus);
             try { document.body.removeChild(input); } catch (e) {}
             resolve(value);
+          };
+          const onFocus = () => {
+            setTimeout(() => {
+              if (!settled && (!input.files || input.files.length === 0)) finish(null);
+            }, 400);
           };
           input.onchange = () => {
             const file = input.files && input.files[0];
             if (!file) return finish(null);
-            resolve({ uri: URL.createObjectURL(file) });
-            settled = true;
-            try { document.body.removeChild(input); } catch (e) {}
+            finish({ uri: URL.createObjectURL(file) });
           };
           input.oncancel = () => finish(null);
+          window.addEventListener('focus', onFocus);
           document.body.appendChild(input);
           input.click();
         });
@@ -3039,12 +3049,6 @@ export default function App() {
       }
 
       if (!asset?.uri) return;
-      const nextMonster = sanitizeMonsterState({
-        ...monsterState,
-        scansByDate: { ...(monsterState?.scansByDate || {}), [today]: usedToday + 1 }
-      });
-      setMonsterState(nextMonster);
-      saveData(STORAGE_KEYS.MONSTER, nextMonster);
       setMonsterPackPhotoUri(asset.uri);
       setMonsterPackVisible(true);
     } catch (e) {
@@ -3053,6 +3057,35 @@ export default function App() {
       clearTimeout(unlockTimer);
       setPhotoPicking(false);
     }
+  };
+
+  const handlePackOpened = () => {
+    if (monsterState?.cosmoUnlocked) return;
+    const today = getLocalDateString();
+    const usedToday = monsterState?.scansByDate?.[today] || 0;
+    const nextMonster = sanitizeMonsterState({
+      ...monsterState,
+      scansByDate: { ...(monsterState?.scansByDate || {}), [today]: usedToday + 1 }
+    });
+    setMonsterState(nextMonster);
+    saveData(STORAGE_KEYS.MONSTER, nextMonster);
+  };
+
+  const handleRedeemCode = (rawCode) => {
+    if (String(rawCode || '').trim().toLowerCase() !== 'cosmo') {
+      return { ok: false, msg: 'Invalid code' };
+    }
+    if (monsterState?.cosmoUnlocked) {
+      return { ok: true, msg: 'Cosmo mode is already active!' };
+    }
+    const nextMonster = sanitizeMonsterState({
+      ...monsterState,
+      cosmoUnlocked: true,
+      bonusCoins: (monsterState?.bonusCoins || 0) + 100000000
+    });
+    setMonsterState(nextMonster);
+    saveData(STORAGE_KEYS.MONSTER, nextMonster);
+    return { ok: true, msg: 'Cosmo unlocked! +100,000,000 coins & infinite packs!' };
   };
 
   const handleAddMonsterCard = (card) => {
@@ -5689,7 +5722,7 @@ export default function App() {
         profile={profile}
         cat={cat}
         onCatChange={handleCatChange}
-        extraCoins={(prCoinBank?.coins || 0) + (monsterState?.soldCoins || 0)}
+        extraCoins={(prCoinBank?.coins || 0) + (monsterState?.soldCoins || 0) + (monsterState?.bonusCoins || 0)}
         monsterState={monsterState}
         todayDateStr={getLocalDateString()}
         onScanMonster={handleScanMonster}
@@ -5698,6 +5731,8 @@ export default function App() {
         onClosePackModal={() => setMonsterPackVisible(false)}
         onAddMonsterCard={handleAddMonsterCard}
         onSellMonsterCard={handleSellMonsterCard}
+        onPackOpened={handlePackOpened}
+        onRedeemCode={handleRedeemCode}
       />
       <WorkoutCompleteModal data={completeData} onClose={() => setCompleteData(null)} />
 

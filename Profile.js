@@ -670,7 +670,42 @@ function AchievementsModal({ visible, onClose, achievements }) {
             <View style={s.xpTrack}><View style={[s.xpFill, { width: `${(done / achievements.length) * 100}%` }]} /></View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12, flexGrow: 0 }}>
               {cats.map((c) => chip(c, cat === c, () => setCat(c)))}
-            </ScrollView>
+              <View style={s.card}>
+              <Text style={s.cardTitle}>Enter Code</Text>
+              <Text style={s.muted}>Have a secret code? Enter it below</Text>
+              <View style={[s.row, { marginTop: 10 }]}>
+                <TextInput
+                  value={codeInput}
+                  onChangeText={(t) => { setCodeInput(t); if (codeMsg) setCodeMsg(''); }}
+                  placeholder="Enter code..."
+                  placeholderTextColor={THEME.textMuted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    if (!onRedeemCode) return;
+                    const res = onRedeemCode(codeInput);
+                    if (res?.msg) setCodeMsg(res.msg);
+                    if (res?.ok) setCodeInput('');
+                  }}
+                  style={[s.nameInput, { flex: 1, minWidth: 0, textAlign: 'left', fontSize: 14 }]}
+                />
+                <TouchableOpacity
+                  onPress={() => {
+                    if (!onRedeemCode) return;
+                    const res = onRedeemCode(codeInput);
+                    if (res?.msg) setCodeMsg(res.msg);
+                    if (res?.ok) setCodeInput('');
+                  }}
+                  style={[s.buyBtn, { marginLeft: 8, paddingVertical: 10, paddingHorizontal: 16 }]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={s.buyBtnText}>Redeem</Text>
+                </TouchableOpacity>
+              </View>
+              {codeMsg ? <Text style={[s.muted, { marginTop: 8, color: THEME.accent }]}>{codeMsg}</Text> : null}
+            </View>
+          </ScrollView>
             <View style={{ flexDirection: 'row', marginTop: 8 }}>
               {['All', 'Unlocked', 'Locked'].map((c) => chip(c, status === c, () => setStatus(c)))}
             </View>
@@ -703,6 +738,41 @@ function AchievementsModal({ visible, onClose, achievements }) {
                 </View>
               );
             })}
+            <View style={s.card}>
+              <Text style={s.cardTitle}>Enter Code</Text>
+              <Text style={s.muted}>Have a secret code? Enter it below</Text>
+              <View style={[s.row, { marginTop: 10 }]}>
+                <TextInput
+                  value={codeInput}
+                  onChangeText={(t) => { setCodeInput(t); if (codeMsg) setCodeMsg(''); }}
+                  placeholder="Enter code..."
+                  placeholderTextColor={THEME.textMuted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    if (!onRedeemCode) return;
+                    const res = onRedeemCode(codeInput);
+                    if (res?.msg) setCodeMsg(res.msg);
+                    if (res?.ok) setCodeInput('');
+                  }}
+                  style={[s.nameInput, { flex: 1, minWidth: 0, textAlign: 'left', fontSize: 14 }]}
+                />
+                <TouchableOpacity
+                  onPress={() => {
+                    if (!onRedeemCode) return;
+                    const res = onRedeemCode(codeInput);
+                    if (res?.msg) setCodeMsg(res.msg);
+                    if (res?.ok) setCodeInput('');
+                  }}
+                  style={[s.buyBtn, { marginLeft: 8, paddingVertical: 10, paddingHorizontal: 16 }]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={s.buyBtnText}>Redeem</Text>
+                </TouchableOpacity>
+              </View>
+              {codeMsg ? <Text style={[s.muted, { marginTop: 8, color: THEME.accent }]}>{codeMsg}</Text> : null}
+            </View>
           </ScrollView>
         </View>
       </View>
@@ -764,6 +834,41 @@ function WardrobeModal({ visible, onClose, cat, onCatChange, balance }) {
                 <Text style={[s.filterChipText, { marginLeft: 5 }, slot === sl.id && { color: THEME.text }]}>{sl.label}</Text>
               </TouchableOpacity>
             ))}
+            <View style={s.card}>
+              <Text style={s.cardTitle}>Enter Code</Text>
+              <Text style={s.muted}>Have a secret code? Enter it below</Text>
+              <View style={[s.row, { marginTop: 10 }]}>
+                <TextInput
+                  value={codeInput}
+                  onChangeText={(t) => { setCodeInput(t); if (codeMsg) setCodeMsg(''); }}
+                  placeholder="Enter code..."
+                  placeholderTextColor={THEME.textMuted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    if (!onRedeemCode) return;
+                    const res = onRedeemCode(codeInput);
+                    if (res?.msg) setCodeMsg(res.msg);
+                    if (res?.ok) setCodeInput('');
+                  }}
+                  style={[s.nameInput, { flex: 1, minWidth: 0, textAlign: 'left', fontSize: 14 }]}
+                />
+                <TouchableOpacity
+                  onPress={() => {
+                    if (!onRedeemCode) return;
+                    const res = onRedeemCode(codeInput);
+                    if (res?.msg) setCodeMsg(res.msg);
+                    if (res?.ok) setCodeInput('');
+                  }}
+                  style={[s.buyBtn, { marginLeft: 8, paddingVertical: 10, paddingHorizontal: 16 }]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={s.buyBtnText}>Redeem</Text>
+                </TouchableOpacity>
+              </View>
+              {codeMsg ? <Text style={[s.muted, { marginTop: 8, color: THEME.accent }]}>{codeMsg}</Text> : null}
+            </View>
           </ScrollView>
 
           <ScrollView style={{ flex: 1 }} contentContainerStyle={s.shopGrid} showsVerticalScrollIndicator={false}>
@@ -788,6 +893,41 @@ function WardrobeModal({ visible, onClose, cat, onCatChange, balance }) {
                 </View>
               );
             })}
+            <View style={s.card}>
+              <Text style={s.cardTitle}>Enter Code</Text>
+              <Text style={s.muted}>Have a secret code? Enter it below</Text>
+              <View style={[s.row, { marginTop: 10 }]}>
+                <TextInput
+                  value={codeInput}
+                  onChangeText={(t) => { setCodeInput(t); if (codeMsg) setCodeMsg(''); }}
+                  placeholder="Enter code..."
+                  placeholderTextColor={THEME.textMuted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    if (!onRedeemCode) return;
+                    const res = onRedeemCode(codeInput);
+                    if (res?.msg) setCodeMsg(res.msg);
+                    if (res?.ok) setCodeInput('');
+                  }}
+                  style={[s.nameInput, { flex: 1, minWidth: 0, textAlign: 'left', fontSize: 14 }]}
+                />
+                <TouchableOpacity
+                  onPress={() => {
+                    if (!onRedeemCode) return;
+                    const res = onRedeemCode(codeInput);
+                    if (res?.msg) setCodeMsg(res.msg);
+                    if (res?.ok) setCodeInput('');
+                  }}
+                  style={[s.buyBtn, { marginLeft: 8, paddingVertical: 10, paddingHorizontal: 16 }]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={s.buyBtnText}>Redeem</Text>
+                </TouchableOpacity>
+              </View>
+              {codeMsg ? <Text style={[s.muted, { marginTop: 8, color: THEME.accent }]}>{codeMsg}</Text> : null}
+            </View>
           </ScrollView>
 
           {sel ? (
@@ -812,7 +952,7 @@ function WardrobeModal({ visible, onClose, cat, onCatChange, balance }) {
 export function ProfileModal({
   visible, onClose, profile, onThemeChange, cat, onCatChange,
   extraCoins = 0, monsterState, todayDateStr, onScanMonster,
-  packPhotoUri, packModalVisible, onClosePackModal, onAddMonsterCard, onSellMonsterCard
+  packPhotoUri, packModalVisible, onClosePackModal, onAddMonsterCard, onSellMonsterCard, onPackOpened, onRedeemCode
 }) {
   const [themeMsg, setThemeMsg] = useState('');
   const [editing, setEditing] = useState(false);
@@ -821,11 +961,14 @@ export function ProfileModal({
   const [showAch, setShowAch] = useState(false);
   const [showShop, setShowShop] = useState(false);
   const [showBinder, setShowBinder] = useState(false);
+  const [codeInput, setCodeInput] = useState('');
+  const [codeMsg, setCodeMsg] = useState('');
   if (!profile) return null;
   const catData = cat || defaultCat();
   const mState = monsterState || defaultMonsterState();
   const scansToday = (mState.scansByDate && todayDateStr && mState.scansByDate[todayDateStr]) || 0;
-  const scansLeft = Math.max(0, MAX_MONSTER_SCANS_PER_DAY - scansToday);
+  const cosmo = !!mState.cosmoUnlocked;
+  const scansLeft = cosmo ? 999 : Math.max(0, MAX_MONSTER_SCANS_PER_DAY - scansToday);
   const monsterOwnedCount = Object.keys(mState.collection || {}).filter((id) => mState.collection[id] > 0).length;
   const balance = Math.max(0, totalCoinsEarned(profile.level) + (profile.achievementCoins || 0) + (extraCoins || 0) - coinsSpent(catData));
   const unlockedList = profile.achievements.filter((a) => a.unlocked);
@@ -895,7 +1038,7 @@ export function ProfileModal({
               <View style={s.between}>
                 <View>
                   <Text style={s.cardTitle}>Monster Collection</Text>
-                  <Text style={s.muted}>{monsterOwnedCount}/{MONSTER_CARDS.length} cards · {scansToday}/{MAX_MONSTER_SCANS_PER_DAY} scans today</Text>
+                  <Text style={s.muted}>{monsterOwnedCount}/{MONSTER_CARDS.length} cards · {cosmo ? 'Infinite packs unlocked' : `${scansToday}/${MAX_MONSTER_SCANS_PER_DAY} scans today`}</Text>
                 </View>
                 <View style={s.achMini}>
                   <Ionicons name="flash" size={18} color="#39E639" />
@@ -911,9 +1054,9 @@ export function ProfileModal({
                   disabled={scansLeft <= 0}
                   activeOpacity={0.85}
                 >
-                  <Ionicons name="camera" size={16} color={scansLeft > 0 ? '#FFF' : THEME.textMuted} />
+                  <Ionicons name={cosmo ? 'flash' : 'camera'} size={16} color={scansLeft > 0 ? '#FFF' : THEME.textMuted} />
                   <Text style={[s.btnText, { marginLeft: 6 }, scansLeft <= 0 && { color: THEME.textMuted }]}>
-                    {scansLeft > 0 ? `Scan Monster (${scansLeft})` : 'Limit Reached'}
+                    {cosmo ? 'Open Pack (∞)' : scansLeft > 0 ? `Scan Monster (${scansLeft})` : 'Limit Reached'}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -1063,6 +1206,41 @@ export function ProfileModal({
               </View>
               {themeMsg ? <Text style={[s.muted, { marginTop: 8 }]}>{themeMsg}</Text> : null}
             </View>
+            <View style={s.card}>
+              <Text style={s.cardTitle}>Enter Code</Text>
+              <Text style={s.muted}>Have a secret code? Enter it below</Text>
+              <View style={[s.row, { marginTop: 10 }]}>
+                <TextInput
+                  value={codeInput}
+                  onChangeText={(t) => { setCodeInput(t); if (codeMsg) setCodeMsg(''); }}
+                  placeholder="Enter code..."
+                  placeholderTextColor={THEME.textMuted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    if (!onRedeemCode) return;
+                    const res = onRedeemCode(codeInput);
+                    if (res?.msg) setCodeMsg(res.msg);
+                    if (res?.ok) setCodeInput('');
+                  }}
+                  style={[s.nameInput, { flex: 1, minWidth: 0, textAlign: 'left', fontSize: 14 }]}
+                />
+                <TouchableOpacity
+                  onPress={() => {
+                    if (!onRedeemCode) return;
+                    const res = onRedeemCode(codeInput);
+                    if (res?.msg) setCodeMsg(res.msg);
+                    if (res?.ok) setCodeInput('');
+                  }}
+                  style={[s.buyBtn, { marginLeft: 8, paddingVertical: 10, paddingHorizontal: 16 }]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={s.buyBtnText}>Redeem</Text>
+                </TouchableOpacity>
+              </View>
+              {codeMsg ? <Text style={[s.muted, { marginTop: 8, color: THEME.accent }]}>{codeMsg}</Text> : null}
+            </View>
           </ScrollView>
         </View>
       </View>
@@ -1076,6 +1254,8 @@ export function ProfileModal({
         monsterState={mState}
         onAddCard={(card) => onAddMonsterCard && onAddMonsterCard(card)}
         onSellCard={(card) => onSellMonsterCard && onSellMonsterCard(card)}
+        onPackOpened={() => onPackOpened && onPackOpened()}
+        skipScan={cosmo}
       />
     </Modal>
   );
