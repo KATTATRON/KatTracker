@@ -13,11 +13,12 @@ import {
   Vibration,
   Image,
   Animated,
-  Dimensions
+  Dimensions,
+  useWindowDimensions
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { THEME, withAlpha, applyTheme } from './theme';
+import { THEME, withAlpha, applyTheme, FONT_DISPLAY, FONT_MONO, TABULAR_NUMS } from './theme';
 import { computeProfile, rebuildProfileStyles, LevelPill, ProfileModal, WorkoutCompleteModal, buildSessionSummary } from './Profile';
 
 // Prefer Expo/community safe-area insets — RN SafeAreaView often draws a white top hairline on iOS
@@ -1261,9 +1262,13 @@ function HorizontalExercisePager({
 
 export default function App() {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isWide = windowWidth >= 960;
+  const isMedium = windowWidth >= 680 && windowWidth < 960;
   const [currentTab, setCurrentTab] = useState('today');
   const [todayPane, setTodayPane] = useState('workout'); // 'workout' | 'stats'
   const [historyPane, setHistoryPane] = useState('log'); // 'log' | 'prs'
+  const [hoveredHeatmapDate, setHoveredHeatmapDate] = useState(null);
   const [routines, setRoutines] = useState([]);
   const [schedule, setSchedule] = useState(emptyWeekSchedule);
   const [scheduleWeekStart, setScheduleWeekStart] = useState(() => getLocalDateString(getWeekStartDate()));
@@ -3239,7 +3244,7 @@ export default function App() {
   }
 
   return (
-    <View style={styles.rootShell}>
+    <View style={[styles.rootShell, isWide && styles.rootShellWide, isMedium && styles.rootShellMedium]}>
       <StatusBar barStyle="light-content" backgroundColor={THEME.background} translucent />
       {/* Solid fill behind status bar — covers the iOS white hairline SafeAreaView caused */}
       <View
@@ -3254,9 +3259,11 @@ export default function App() {
 
       <View style={styles.container}>
 
-      <View style={styles.header}>
+      <View style={[styles.header, isWide && styles.headerWide]}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Ionicons name="flash" size={26} color={THEME.accent} style={{ marginRight: 6 }} />
+          <View style={styles.brandMarkBox}>
+            <Ionicons name="flash" size={16} color={THEME.accent} />
+          </View>
           <Text style={styles.headerTitle}>KatTracker</Text>
           <LevelPill profile={profile} onPress={() => { haptic(8); setProfileVisible(true); }} />
         </View>
@@ -3274,7 +3281,75 @@ export default function App() {
       </View>
 
       <PRBanner banner={prBanner} />
-      <ScrollView contentContainerStyle={styles.scrollContainer} keyboardShouldPersistTaps="handled">
+      <View style={[styles.workspaceBody, isWide && styles.workspaceBodyWide]}>
+        {isWide && (
+          <View style={styles.desktopNavRail}>
+            <Text style={styles.railSectionLabel}>NAVIGATION</Text>
+            {[
+              { id: 'today', label: 'Today', icon: 'today-outline', activeIcon: 'today' },
+              { id: 'routines', label: 'Routines', icon: 'barbell-outline', activeIcon: 'barbell' },
+              { id: 'schedule', label: 'Schedule', icon: 'calendar-outline', activeIcon: 'calendar' },
+              { id: 'history', label: 'History', icon: 'stats-chart-outline', activeIcon: 'stats-chart' },
+            ].map((nav) => {
+              const active = currentTab === nav.id;
+              return (
+                <TouchableOpacity
+                  key={nav.id}
+                  style={[styles.desktopNavItem, active && styles.desktopNavItemActive]}
+                  onPress={() => {
+                    setCurrentTab(nav.id);
+                    if (nav.id === 'history') setHistoryPane('log');
+                  }}
+                >
+                  {active && <View style={styles.desktopNavActiveBar} />}
+                  <Ionicons
+                    name={active ? nav.activeIcon : nav.icon}
+                    size={18}
+                    color={active ? THEME.accent : THEME.textMuted}
+                  />
+                  <Text style={[styles.desktopNavLabel, active && styles.desktopNavLabelActive]}>
+                    {nav.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+
+            <View style={styles.railDivider} />
+            <Text style={styles.railSectionLabel}>QUICK ACTIONS</Text>
+            <TouchableOpacity
+              style={styles.desktopRailAction}
+              onPress={() => {
+                setCurrentTab('today');
+                setTodayPane('stats');
+              }}
+            >
+              <Ionicons name="pulse-outline" size={16} color={THEME.textMuted} />
+              <Text style={styles.desktopRailActionText}>Recovery & Volume</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.desktopRailAction}
+              onPress={() => {
+                setCurrentTab('history');
+                setHistoryPane('prs');
+              }}
+            >
+              <Ionicons name="trophy-outline" size={16} color={THEME.textMuted} />
+              <Text style={styles.desktopRailActionText}>Personal Records</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.desktopRailAction}
+              onPress={() => { haptic(8); setProfileVisible(true); }}
+            >
+              <Ionicons name="color-palette-outline" size={16} color={THEME.textMuted} />
+              <Text style={styles.desktopRailActionText}>Profile & Theme</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      <ScrollView
+        style={styles.mainScroll}
+        contentContainerStyle={[styles.scrollContainer, isWide && styles.scrollContainerWide]}
+        keyboardShouldPersistTaps="handled"
+      >
 
         {currentTab === 'today' && (
           <View>
@@ -3700,22 +3775,35 @@ export default function App() {
                   </View>
                 ) : (
                   <View style={styles.card}>
-                    <Text style={styles.cardTitle}>Rest / Flexible Day</Text>
-                    <Text style={styles.cardMutedText}>Nothing scheduled. Pick a routine for today:</Text>
+                    <View style={styles.rowBetween}>
+                      <View style={{ flex: 1, marginRight: 10 }}>
+                        <Text style={styles.cardTitle}>Rest / Flexible Day</Text>
+                        <Text style={styles.cardMutedText}>Nothing scheduled for {getTodayDayName()}. Pick a routine or recover:</Text>
+                      </View>
+                      <View style={styles.restDayBadge}>
+                        <Text style={styles.restDayBadgeText}>OPEN</Text>
+                      </View>
+                    </View>
 
-                    <View style={{ marginTop: 12 }}>
+                    <View style={{ marginTop: 14 }}>
                       {routines.map(r => (
                         <TouchableOpacity
                           key={r.id}
                           style={[styles.flexibleRoutineItem, { borderLeftColor: r.color }]}
                           onPress={() => setImpromptuRoutine(r)}
                         >
-                          <Text style={{ color: THEME.text, fontWeight: '600' }}>Start {r.name}</Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <Text style={{ color: THEME.text, fontWeight: '600', fontSize: 14 }}>Start {r.name}</Text>
+                            <Text style={[styles.tabularText, { color: THEME.textMuted, fontSize: 11, marginLeft: 8 }]}>
+                              {r.exercises?.length || 0} ex
+                            </Text>
+                          </View>
                           <Ionicons name="play-circle" size={20} color={r.color} />
                         </TouchableOpacity>
                       ))}
-                      <TouchableOpacity style={[styles.primaryButton, { marginTop: 10, backgroundColor: THEME.surfaceLight }]} onPress={() => setCurrentTab('routines')}>
-                        <Text style={[styles.primaryButtonText, { color: THEME.text }]}>Manage Routines</Text>
+                      <TouchableOpacity style={styles.secondaryOutlineBtn} onPress={() => setCurrentTab('routines')}>
+                        <Ionicons name="layers-outline" size={16} color={THEME.text} style={{ marginRight: 7 }} />
+                        <Text style={styles.secondaryOutlineBtnText}>Manage Routines</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -3776,10 +3864,18 @@ export default function App() {
                   <TouchableOpacity
                     style={styles.spontaneousLaunchBtn}
                     onPress={handleStartSpontaneousSession}
-                    activeOpacity={0.7}
+                    activeOpacity={0.75}
                   >
-                    <Ionicons name="flash-sharp" size={18} color="#FFF" style={{ marginRight: 8 }} />
-                    <Text style={styles.spontaneousLaunchBtnText}>Start Spontaneous Session</Text>
+                    <View style={styles.spontaneousLaunchLeft}>
+                      <View style={styles.spontaneousLaunchIconBox}>
+                        <Ionicons name="flash-sharp" size={16} color={THEME.accent} />
+                      </View>
+                      <View>
+                        <Text style={styles.spontaneousLaunchBtnText}>Start Spontaneous Session</Text>
+                        <Text style={styles.spontaneousLaunchSub}>Freestyle workout · Add exercises as you go</Text>
+                      </View>
+                    </View>
+                    <Ionicons name="chevron-forward" size={18} color={THEME.textMuted} />
                   </TouchableOpacity>
                 )}
               </>
@@ -3792,7 +3888,7 @@ export default function App() {
             <View style={styles.rowBetween}>
               <Text style={styles.viewTitle}>Routines</Text>
               <TouchableOpacity style={styles.smallAccentBtn} onPress={() => setRoutineModalVisible(true)}>
-                <Ionicons name="add-sharp" size={18} color="#FFF" />
+                <Ionicons name="add-sharp" size={16} color={THEME.accent} />
                 <Text style={styles.smallAccentBtnText}>New Routine</Text>
               </TouchableOpacity>
             </View>
@@ -3895,6 +3991,9 @@ export default function App() {
           <View>
             <View style={styles.rowBetween}>
               <Text style={styles.viewTitle}>History</Text>
+              <Text style={styles.sectionMetaBadge}>
+                {Object.keys(history).length} {Object.keys(history).length === 1 ? 'DAY' : 'DAYS'} LOGGED
+              </Text>
             </View>
 
             <View style={styles.historyPaneRow}>
@@ -3902,7 +4001,7 @@ export default function App() {
                 style={[styles.historyPaneBtn, historyPane === 'log' && styles.historyPaneBtnActive]}
                 onPress={() => setHistoryPane('log')}
               >
-                <Ionicons name="stats-chart" size={16} color={historyPane === 'log' ? '#FFF' : THEME.textMuted} />
+                <Ionicons name="stats-chart" size={15} color={historyPane === 'log' ? THEME.accent : THEME.textMuted} />
                 <Text style={[styles.historyPaneBtnText, historyPane === 'log' && styles.historyPaneBtnTextActive]}>
                   Workouts
                 </Text>
@@ -3911,7 +4010,7 @@ export default function App() {
                 style={[styles.historyPaneBtn, historyPane === 'prs' && styles.historyPaneBtnActive]}
                 onPress={() => setHistoryPane('prs')}
               >
-                <Ionicons name="trophy" size={16} color={historyPane === 'prs' ? '#FFF' : THEME.textMuted} />
+                <Ionicons name="trophy" size={15} color={historyPane === 'prs' ? THEME.accent : THEME.textMuted} />
                 <Text style={[styles.historyPaneBtnText, historyPane === 'prs' && styles.historyPaneBtnTextActive]}>
                   PRs
                 </Text>
@@ -3920,51 +4019,166 @@ export default function App() {
 
             {historyPane === 'log' ? (
               <>
-                <View style={styles.card}>
-                  <Text style={styles.cardTitle}>Activity Heatmap</Text>
-                  <Text style={styles.cardMutedText}>Last 15 weeks</Text>
-
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12 }}>
-                    <View style={{ flexDirection: 'row' }}>
-                      {generateHeatmapDates().map((week, wIdx) => (
-                        <View key={wIdx} style={{ marginRight: 4 }}>
-                          {week.map((dateStr) => {
-                            const daySessions = getSessionsForDate(history, dateStr).filter(sessionHasPerformedWork);
-                            const latestSession = daySessions[daySessions.length - 1];
-                            const isLogged = daySessions.length > 0;
-                            const cellColor = isLogged ? (latestSession?.color || THEME.success) : THEME.surfaceLight;
-                            return (
-                              <TouchableOpacity
-                                key={dateStr}
-                                style={[
-                                  styles.heatmapCell,
-                                  { backgroundColor: cellColor }
-                                ]}
-                                onPress={() => openHistoryDay(dateStr)}
-                              />
-                            );
-                          })}
+                {(() => {
+                  const heatmapWeeks = generateHeatmapDates();
+                  const loggedInWindow = heatmapWeeks.reduce(
+                    (acc, wk) => acc + wk.filter((d) => getSessionsForDate(history, d).some(sessionHasPerformedWork)).length,
+                    0
+                  );
+                  const inspectedDate = hoveredHeatmapDate || todayStr;
+                  const inspectedSessions = getSessionsForDate(history, inspectedDate).filter(sessionHasPerformedWork);
+                  const inspectedLatest = inspectedSessions[inspectedSessions.length - 1];
+                  return (
+                    <View style={styles.card}>
+                      <View style={styles.rowBetween}>
+                        <View>
+                          <Text style={styles.cardTitle}>Activity Heatmap</Text>
+                          <Text style={styles.cardMutedText}>Last 15 weeks · Tap or hover any cell</Text>
                         </View>
-                      ))}
+                        <View style={styles.heatmapCountBadge}>
+                          <Text style={styles.heatmapCountText}>{loggedInWindow} active</Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.heatmapGridWrap}>
+                        <View style={styles.heatmapDayAxis}>
+                          <Text style={styles.heatmapDayAxisText}>M</Text>
+                          <Text style={styles.heatmapDayAxisText} />
+                          <Text style={styles.heatmapDayAxisText}>W</Text>
+                          <Text style={styles.heatmapDayAxisText} />
+                          <Text style={styles.heatmapDayAxisText}>F</Text>
+                          <Text style={styles.heatmapDayAxisText} />
+                          <Text style={styles.heatmapDayAxisText} />
+                        </View>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }}>
+                          <View style={{ flexDirection: 'row' }}>
+                            {heatmapWeeks.map((week, wIdx) => (
+                              <View key={wIdx} style={{ marginRight: 5 }}>
+                                {week.map((dateStr) => {
+                                  const daySessions = getSessionsForDate(history, dateStr).filter(sessionHasPerformedWork);
+                                  const latestSession = daySessions[daySessions.length - 1];
+                                  const isLogged = daySessions.length > 0;
+                                  const isToday = dateStr === todayStr;
+                                  const isInspected = inspectedDate === dateStr;
+                                  const cellColor = isLogged ? (latestSession?.color || THEME.success) : THEME.surfaceLight;
+                                  const webHoverProps = Platform.OS === 'web'
+                                    ? { onMouseEnter: () => setHoveredHeatmapDate(dateStr) }
+                                    : {};
+                                  return (
+                                    <TouchableOpacity
+                                      key={dateStr}
+                                      {...webHoverProps}
+                                      style={[
+                                        styles.heatmapCell,
+                                        { backgroundColor: cellColor },
+                                        !isLogged && styles.heatmapCellEmpty,
+                                        isToday && styles.heatmapCellToday,
+                                        isInspected && styles.heatmapCellSelected,
+                                      ]}
+                                      onPress={() => {
+                                        setHoveredHeatmapDate(dateStr);
+                                        if (isLogged) openHistoryDay(dateStr);
+                                      }}
+                                    />
+                                  );
+                                })}
+                              </View>
+                            ))}
+                          </View>
+                        </ScrollView>
+                      </View>
+
+                      <View style={styles.heatmapInspector}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.heatmapInspectorDate}>{inspectedDate}</Text>
+                          <Text style={styles.heatmapInspectorDetail}>
+                            {inspectedLatest
+                              ? `${inspectedLatest.routineName} · ${(inspectedLatest.exercises || []).length} exercises${formatWorkoutDurationLabel(inspectedLatest.durationSeconds) ? ` · ${formatWorkoutDurationLabel(inspectedLatest.durationSeconds)}` : ''}`
+                              : 'Rest day · No session logged'}
+                          </Text>
+                        </View>
+                        {inspectedLatest ? (
+                          <TouchableOpacity style={styles.heatmapInspectorBtn} onPress={() => openHistoryDay(inspectedDate)}>
+                            <Text style={styles.heatmapInspectorBtnText}>Inspect</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
+
+                      <View style={styles.heatmapLegendRow}>
+                        <View style={styles.heatmapLegendItem}>
+                          <View style={[styles.heatmapLegendSwatch, { backgroundColor: THEME.surfaceLight, borderColor: THEME.border, borderWidth: 1 }]} />
+                          <Text style={styles.heatmapLegendText}>Rest</Text>
+                        </View>
+                        <View style={styles.heatmapLegendItem}>
+                          <View style={[styles.heatmapLegendSwatch, { backgroundColor: THEME.accent }]} />
+                          <Text style={styles.heatmapLegendText}>Logged</Text>
+                        </View>
+                        <View style={styles.heatmapLegendItem}>
+                          <View style={[styles.heatmapLegendSwatch, { backgroundColor: THEME.surfaceLight, borderColor: THEME.accent, borderWidth: 1.5 }]} />
+                          <Text style={styles.heatmapLegendText}>Today</Text>
+                        </View>
+                      </View>
                     </View>
-                  </ScrollView>
+                  );
+                })()}
+
+                <View style={[styles.rowBetween, { marginTop: 16, marginBottom: 10 }]}>
+                  <Text style={styles.cardTitle}>Workout Log</Text>
+                  {Object.keys(history).length > 0 ? (
+                    <Text style={styles.cardMutedText}>Tap any session to inspect</Text>
+                  ) : null}
                 </View>
 
-                <Text style={[styles.cardTitle, { marginTop: 16, marginBottom: 8 }]}>Workout Log</Text>
                 {Object.keys(history).length === 0 ? (
-                  <Text style={{ color: THEME.textMuted }}>No history yet.</Text>
+                  <View style={styles.emptyStateCard}>
+                    <View style={styles.emptyStateIconWrap}>
+                      <Ionicons name="barbell-outline" size={24} color={THEME.accent} />
+                    </View>
+                    <Text style={styles.emptyStateTitle}>No workouts logged yet</Text>
+                    <Text style={styles.emptyStateDesc}>
+                      Complete a scheduled routine or run a spontaneous session. Every logged lift builds your heatmap and recovery telemetry.
+                    </Text>
+                    <View style={styles.emptyPreviewBox}>
+                      <View style={styles.rowBetween}>
+                        <Text style={styles.emptyPreviewDate}>SAMPLE · YYYY-MM-DD</Text>
+                        <Text style={styles.emptyPreviewTag}>Upper Strength</Text>
+                      </View>
+                      <Text style={styles.emptyPreviewMeta}>5 Exercises · 52 min · 18 working sets</Text>
+                    </View>
+                    <View style={styles.emptyActionRow}>
+                      <TouchableOpacity
+                        style={[styles.emptyActionBtn, styles.emptyActionBtnPrimary]}
+                        onPress={() => {
+                          setCurrentTab('today');
+                          setTodayPane('workout');
+                        }}
+                      >
+                        <Text style={styles.emptyActionBtnPrimaryText}>Go to Today</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.emptyActionBtn}
+                        onPress={() => {
+                          setCurrentTab('today');
+                          setTodayPane('workout');
+                          handleStartSpontaneousSession();
+                        }}
+                      >
+                        <Text style={styles.emptyActionBtnText}>Spontaneous</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                 ) : (
                   Object.keys(history).sort((a, b) => (a < b ? 1 : -1)).slice(0, logLimit).flatMap(dateKey => {
                     const daySessions = getSessionsForDate(history, dateKey);
                     return daySessions.map((item, sessionIdx) => (
                       <View
                         key={`${dateKey}-${sessionIdx}`}
-                        style={[styles.card, { borderLeftWidth: 4, borderLeftColor: item.color || THEME.accent }]}
+                        style={[styles.card, { borderLeftWidth: 3, borderLeftColor: item.color || THEME.accent }]}
                       >
                         <TouchableOpacity onPress={() => openHistoryDay(dateKey)} activeOpacity={0.8}>
                           <View style={styles.rowBetween}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
-                              <Text style={{ color: THEME.text, fontWeight: '700' }}>{dateKey}</Text>
+                              <Text style={styles.historyDateText}>{dateKey}</Text>
                               {!!(item.note && String(item.note).trim()) && (
                                 <Ionicons
                                   name="document-text"
@@ -3974,11 +4188,13 @@ export default function App() {
                                 />
                               )}
                             </View>
-                            <Text style={{ color: item.color || THEME.accent, fontWeight: '700' }}>
-                              {daySessions.length > 1 ? `${item.routineName} (${sessionIdx + 1}/${daySessions.length})` : item.routineName}
-                            </Text>
+                            <View style={[styles.badge, { backgroundColor: withAlpha(item.color || THEME.accent, 0.14) }]}>
+                              <Text style={{ color: item.color || THEME.accent, fontWeight: '700', fontSize: 12 }}>
+                                {daySessions.length > 1 ? `${item.routineName} (${sessionIdx + 1}/${daySessions.length})` : item.routineName}
+                              </Text>
+                            </View>
                           </View>
-                          <Text style={{ color: THEME.textMuted, fontSize: 12, marginTop: 4 }}>
+                          <Text style={styles.historyMetaText}>
                             {item.exercises ? item.exercises.length : 0} Exercises
                             {formatWorkoutDurationLabel(item.durationSeconds)
                               ? ` · ${formatWorkoutDurationLabel(item.durationSeconds)}`
@@ -3989,7 +4205,7 @@ export default function App() {
                           onPress={() => handleEditSavedWorkout(dateKey, sessionIdx)}
                           style={styles.historyEditBtn}
                         >
-                          <Ionicons name="pencil" size={14} color={THEME.accent} style={{ marginRight: 4 }} />
+                          <Ionicons name="pencil" size={13} color={THEME.accent} style={{ marginRight: 5 }} />
                           <Text style={{ color: THEME.accent, fontSize: 12, fontWeight: '700' }}>Edit Workout</Text>
                         </TouchableOpacity>
                       </View>
@@ -4001,7 +4217,7 @@ export default function App() {
                     style={[styles.assignBtn, { alignItems: 'center', paddingVertical: 12, marginTop: 4 }]}
                     onPress={() => setLogLimit((n) => n + 25)}
                   >
-                    <Text style={{ color: THEME.text, fontWeight: '700' }}>
+                    <Text style={[styles.tabularText, { color: THEME.text, fontWeight: '700' }]}>
                       Show older workouts ({Object.keys(history).length - logLimit} more)
                     </Text>
                   </TouchableOpacity>
@@ -4009,17 +4225,39 @@ export default function App() {
               </>
             ) : (
               <>
-                <View style={styles.rowBetween}>
-                  <Text style={[styles.cardTitle, { marginBottom: 8 }]}>Personal Records</Text>
+                <View style={[styles.rowBetween, { marginBottom: 10 }]}>
+                  <Text style={styles.cardTitle}>Personal Records</Text>
                   <TouchableOpacity style={styles.smallAccentBtn} onPress={() => setPrModalVisible(true)}>
-                    <Ionicons name="add-sharp" size={18} color="#FFF" />
+                    <Ionicons name="add-sharp" size={16} color={THEME.accent} />
                     <Text style={styles.smallAccentBtnText}>Add PR</Text>
                   </TouchableOpacity>
                 </View>
 
                 {prs.length === 0 ? (
-                  <View style={styles.card}>
-                    <Text style={{ color: THEME.textMuted, textAlign: 'center' }}>No PRs yet. Log your first max lift.</Text>
+                  <View style={styles.emptyStateCard}>
+                    <View style={styles.emptyStateIconWrap}>
+                      <Ionicons name="trophy-outline" size={24} color={THEME.warning} />
+                    </View>
+                    <Text style={styles.emptyStateTitle}>No personal records yet</Text>
+                    <Text style={styles.emptyStateDesc}>
+                      Log your all-time heaviest lifts or let KatTracker detect new PRs automatically during workouts.
+                    </Text>
+                    <View style={styles.emptyPrSampleRow}>
+                      <View style={styles.emptyPrSampleChip}>
+                        <Text style={styles.emptyPrSampleName}>Bench Press</Text>
+                        <Text style={styles.emptyPrSampleVal}>100 KG</Text>
+                      </View>
+                      <View style={styles.emptyPrSampleChip}>
+                        <Text style={styles.emptyPrSampleName}>Back Squat</Text>
+                        <Text style={styles.emptyPrSampleVal}>140 KG</Text>
+                      </View>
+                    </View>
+                    <TouchableOpacity
+                      style={[styles.emptyActionBtn, styles.emptyActionBtnPrimary, { alignSelf: 'stretch' }]}
+                      onPress={() => setPrModalVisible(true)}
+                    >
+                      <Text style={styles.emptyActionBtnPrimaryText}>Log First PR</Text>
+                    </TouchableOpacity>
                   </View>
                 ) : (
                   prs.map((pr) => (
@@ -4027,14 +4265,14 @@ export default function App() {
                       <View style={styles.rowBetween}>
                         <View>
                           <Text style={styles.cardTitle}>{pr.exercise}</Text>
-                          <Text style={styles.cardMutedText}>Logged on {pr.date}</Text>
+                          <Text style={[styles.cardMutedText, styles.tabularText]}>Logged on {pr.date}</Text>
                         </View>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                          <Text style={{ color: THEME.accent, fontSize: 20, fontWeight: '800', marginRight: 12 }}>
+                          <Text style={[styles.tabularText, { color: THEME.accent, fontSize: 19, fontWeight: '800', marginRight: 12 }]}>
                             {pr.weight} KG
                           </Text>
                           <TouchableOpacity onPress={() => handleDeletePR(pr.id)}>
-                            <Ionicons name="trash-outline" size={18} color="#EF4444" />
+                            <Ionicons name="trash-outline" size={18} color={THEME.danger} />
                           </TouchableOpacity>
                         </View>
                       </View>
@@ -4047,6 +4285,142 @@ export default function App() {
         )}
 
       </ScrollView>
+
+        {isWide && (
+          <ScrollView style={styles.desktopSummaryRail} contentContainerStyle={styles.desktopSummaryContent} showsVerticalScrollIndicator={false}>
+            <View style={styles.railCard}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.railCardLabel}>WEEKLY TELEMETRY</Text>
+                <Text style={styles.railCardMono}>{daysThisWeek}/{weeklyGoal} DAYS</Text>
+              </View>
+              <View style={styles.railProgressTrack}>
+                <View
+                  style={[
+                    styles.railProgressFill,
+                    {
+                      width: `${Math.min(100, (daysThisWeek / Math.max(1, weeklyGoal)) * 100)}%`,
+                      backgroundColor: daysThisWeek >= weeklyGoal ? THEME.success : THEME.accent,
+                    },
+                  ]}
+                />
+              </View>
+              <View style={styles.railMetricRow}>
+                <View style={styles.railMetricCell}>
+                  <Text style={styles.railMetricValue}>{gymStreak}</Text>
+                  <Text style={styles.railMetricLabel}>Day Streak</Text>
+                </View>
+                <View style={styles.railMetricDivider} />
+                <View style={styles.railMetricCell}>
+                  <Text style={styles.railMetricValue}>{Object.keys(history).length}</Text>
+                  <Text style={styles.railMetricLabel}>Total Days</Text>
+                </View>
+                <View style={styles.railMetricDivider} />
+                <View style={styles.railMetricCell}>
+                  <Text style={styles.railMetricValue}>{weeklyReport.totalSets}</Text>
+                  <Text style={styles.railMetricLabel}>Wk Sets</Text>
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.railCard}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.railCardLabel}>SESSION STATUS</Text>
+                <View style={[styles.railStatusDot, { backgroundColor: currentActiveRoutine ? (currentActiveRoutine.color || THEME.accent) : THEME.textMuted }]} />
+              </View>
+              {currentActiveRoutine ? (
+                <>
+                  <Text style={styles.railCardTitle}>{currentActiveRoutine.name}</Text>
+                  <Text style={styles.railCardMuted}>
+                    {currentActiveRoutine.exercises.length + sessionExtraExercises.length} exercises queued
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.railGhostBtn}
+                    onPress={() => {
+                      setCurrentTab('today');
+                      setTodayPane('workout');
+                    }}
+                  >
+                    <Text style={styles.railGhostBtnText}>Open Active View</Text>
+                    <Ionicons name="arrow-forward" size={14} color={THEME.accent} />
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.railCardTitle}>Rest / Flexible Day</Text>
+                  <Text style={styles.railCardMuted}>
+                    {routines.length > 0
+                      ? `${routines.length} routine${routines.length === 1 ? '' : 's'} ready on standby`
+                      : 'Create a routine or run a freestyle session'}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.railGhostBtn}
+                    onPress={() => {
+                      setCurrentTab('routines');
+                    }}
+                  >
+                    <Text style={styles.railGhostBtnText}>Manage Routines</Text>
+                    <Ionicons name="arrow-forward" size={14} color={THEME.accent} />
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
+
+            <View style={styles.railCard}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.railCardLabel}>RECOVERY SNAPSHOT</Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    setCurrentTab('today');
+                    setTodayPane('stats');
+                  }}
+                >
+                  <Text style={styles.railLinkText}>Details</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={{ marginTop: 10 }}>
+                {recoveryMatrix.slice(0, 4).map((item) => (
+                  <View key={item.category} style={styles.railRecoveryRow}>
+                    <Text style={styles.railRecoveryName} numberOfLines={1}>{item.category}</Text>
+                    <View style={styles.railRecoveryTrack}>
+                      <View style={[styles.railRecoveryFill, { width: `${item.progress * 100}%`, backgroundColor: item.color }]} />
+                    </View>
+                    <Text style={[styles.railRecoveryStatus, { color: item.color }]}>{item.status}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            {Object.keys(history).length > 0 ? (() => {
+              const latestDate = Object.keys(history).sort((a, b) => (a < b ? 1 : -1))[0];
+              const latestSessions = getSessionsForDate(history, latestDate);
+              const latest = latestSessions[latestSessions.length - 1];
+              if (!latest) return null;
+              return (
+                <TouchableOpacity
+                  style={styles.railCard}
+                  activeOpacity={0.8}
+                  onPress={() => openHistoryDay(latestDate)}
+                >
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.railCardLabel}>LATEST SESSION</Text>
+                    <Text style={styles.railCardMono}>{latestDate}</Text>
+                  </View>
+                  <Text style={styles.railCardTitle}>{latest.routineName}</Text>
+                  <Text style={styles.railCardMuted}>
+                    {(latest.exercises || []).length} exercises
+                    {formatWorkoutDurationLabel(latest.durationSeconds) ? ` · ${formatWorkoutDurationLabel(latest.durationSeconds)}` : ''}
+                  </Text>
+                  {latest.note ? (
+                    <Text style={styles.railNotePreview} numberOfLines={2}>
+                      “{String(latest.note).trim()}”
+                    </Text>
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })() : null}
+          </ScrollView>
+        )}
+      </View>
 
       <Modal visible={recoverySettingsVisible} animationType="fade" transparent>
         <View style={styles.modalOverlay}>
@@ -5123,33 +5497,35 @@ export default function App() {
         </View>
       </Modal>
 
-      <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, Platform.OS === 'web' ? 18 : 12) }]}>
-        <TouchableOpacity style={styles.tabItem} onPress={() => setCurrentTab('today')}>
-          <Ionicons name="today" size={20} color={currentTab === 'today' ? THEME.accent : THEME.textMuted} />
-          <Text style={[styles.tabLabel, currentTab === 'today' && styles.tabLabelActive]}>Today</Text>
-        </TouchableOpacity>
+      {!isWide && (
+        <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, Platform.OS === 'web' ? 18 : 12) }]}>
+          <TouchableOpacity style={styles.tabItem} onPress={() => setCurrentTab('today')}>
+            <Ionicons name={currentTab === 'today' ? 'today' : 'today-outline'} size={20} color={currentTab === 'today' ? THEME.accent : THEME.textMuted} />
+            <Text style={[styles.tabLabel, currentTab === 'today' && styles.tabLabelActive]}>Today</Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity style={styles.tabItem} onPress={() => setCurrentTab('routines')}>
-          <Ionicons name="barbell" size={20} color={currentTab === 'routines' ? THEME.accent : THEME.textMuted} />
-          <Text style={[styles.tabLabel, currentTab === 'routines' && styles.tabLabelActive]}>Routines</Text>
-        </TouchableOpacity>
+          <TouchableOpacity style={styles.tabItem} onPress={() => setCurrentTab('routines')}>
+            <Ionicons name={currentTab === 'routines' ? 'barbell' : 'barbell-outline'} size={20} color={currentTab === 'routines' ? THEME.accent : THEME.textMuted} />
+            <Text style={[styles.tabLabel, currentTab === 'routines' && styles.tabLabelActive]}>Routines</Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity style={styles.tabItem} onPress={() => setCurrentTab('schedule')}>
-          <Ionicons name="calendar" size={20} color={currentTab === 'schedule' ? THEME.accent : THEME.textMuted} />
-          <Text style={[styles.tabLabel, currentTab === 'schedule' && styles.tabLabelActive]}>Schedule</Text>
-        </TouchableOpacity>
+          <TouchableOpacity style={styles.tabItem} onPress={() => setCurrentTab('schedule')}>
+            <Ionicons name={currentTab === 'schedule' ? 'calendar' : 'calendar-outline'} size={20} color={currentTab === 'schedule' ? THEME.accent : THEME.textMuted} />
+            <Text style={[styles.tabLabel, currentTab === 'schedule' && styles.tabLabelActive]}>Schedule</Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.tabItem}
-          onPress={() => {
-            setCurrentTab('history');
-            setHistoryPane('log');
-          }}
-        >
-          <Ionicons name="stats-chart" size={20} color={currentTab === 'history' ? THEME.accent : THEME.textMuted} />
-          <Text style={[styles.tabLabel, currentTab === 'history' && styles.tabLabelActive]}>History</Text>
-        </TouchableOpacity>
-      </View>
+          <TouchableOpacity
+            style={styles.tabItem}
+            onPress={() => {
+              setCurrentTab('history');
+              setHistoryPane('log');
+            }}
+          >
+            <Ionicons name={currentTab === 'history' ? 'stats-chart' : 'stats-chart-outline'} size={20} color={currentTab === 'history' ? THEME.accent : THEME.textMuted} />
+            <Text style={[styles.tabLabel, currentTab === 'history' && styles.tabLabelActive]}>History</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
     </View>
     </View>
@@ -5163,6 +5539,12 @@ const buildStyles = () => StyleSheet.create({
     maxWidth: 560,
     marginHorizontal: 'auto',
     backgroundColor: THEME.background,
+  },
+  rootShellMedium: {
+    maxWidth: 720,
+  },
+  rootShellWide: {
+    maxWidth: 1220,
   },
   statusBarFill: {
     width: '100%',
@@ -5183,44 +5565,369 @@ const buildStyles = () => StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    backgroundColor: THEME.background,
-    paddingVertical: 14,
+    backgroundColor: THEME.surface,
+    paddingVertical: 13,
     borderBottomColor: THEME.border,
+  },
+  headerWide: {
+    paddingHorizontal: 22,
+  },
+  brandMarkBox: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: THEME.accentMuted,
+    borderWidth: 1,
+    borderColor: withAlpha(THEME.accent, 0.35),
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 9,
   },
   headerTitle: {
     color: THEME.text,
+    fontFamily: FONT_DISPLAY,
     fontWeight: '800',
-    fontSize: 22,
+    fontSize: 20,
     letterSpacing: -0.5,
   },
   headerSubtitle: {
     color: THEME.textMuted,
     fontSize: 12,
+    fontWeight: '600',
+    ...TABULAR_NUMS,
   },
   headerWorkoutTime: {
     color: THEME.accent,
     fontSize: 13,
     fontWeight: '800',
     marginTop: 2,
+    ...TABULAR_NUMS,
+  },
+  workspaceBody: {
+    flex: 1,
+  },
+  workspaceBodyWide: {
+    flexDirection: 'row',
+  },
+  desktopNavRail: {
+    width: 216,
+    borderRightWidth: 1,
+    borderRightColor: THEME.border,
+    backgroundColor: THEME.surface,
+    paddingHorizontal: 12,
+    paddingTop: 18,
+    paddingBottom: 20,
+  },
+  railSectionLabel: {
+    color: THEME.textMuted,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.1,
+    paddingHorizontal: 10,
+    marginBottom: 8,
+  },
+  desktopNavItem: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    marginBottom: 4,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  desktopNavItemActive: {
+    backgroundColor: THEME.surfaceLight,
+    borderColor: THEME.borderStrong,
+  },
+  desktopNavActiveBar: {
+    position: 'absolute',
+    left: 0,
+    top: 8,
+    bottom: 8,
+    width: 3,
+    borderRadius: 2,
+    backgroundColor: THEME.accent,
+  },
+  desktopNavLabel: {
+    color: THEME.textMuted,
+    fontSize: 14,
+    fontWeight: '600',
+    marginLeft: 10,
+  },
+  desktopNavLabelActive: {
+    color: THEME.text,
+    fontWeight: '700',
+  },
+  railDivider: {
+    height: 1,
+    backgroundColor: THEME.border,
+    marginVertical: 14,
+  },
+  desktopRailAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    marginBottom: 2,
+  },
+  desktopRailActionText: {
+    color: THEME.textMuted,
+    fontSize: 13,
+    fontWeight: '600',
+    marginLeft: 9,
+  },
+  mainScroll: {
+    flex: 1,
+    minWidth: 0,
+  },
+  scrollContainerWide: {
+    paddingHorizontal: 24,
+    paddingTop: 22,
+    paddingBottom: 48,
+  },
+  desktopSummaryRail: {
+    width: 316,
+    maxWidth: 316,
+    borderLeftWidth: 1,
+    borderLeftColor: THEME.border,
+    backgroundColor: THEME.background,
+  },
+  desktopSummaryContent: {
+    padding: 16,
+    paddingBottom: 36,
+  },
+  railCard: {
+    backgroundColor: THEME.surface,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 12,
+  },
+  railCardLabel: {
+    color: THEME.textMuted,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.0,
+  },
+  railCardMono: {
+    color: THEME.text,
+    fontSize: 11,
+    fontWeight: '700',
+    ...TABULAR_NUMS,
+  },
+  railProgressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: THEME.surfaceRaised,
+    overflow: 'hidden',
+    marginTop: 10,
+    marginBottom: 12,
+  },
+  railProgressFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  railMetricRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  railMetricCell: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  railMetricValue: {
+    color: THEME.text,
+    fontSize: 18,
+    fontWeight: '800',
+    ...TABULAR_NUMS,
+  },
+  railMetricLabel: {
+    color: THEME.textMuted,
+    fontSize: 10,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  railMetricDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: THEME.border,
+  },
+  railStatusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  railCardTitle: {
+    color: THEME.text,
+    fontSize: 15,
+    fontWeight: '800',
+    marginTop: 8,
+  },
+  railCardMuted: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    marginTop: 3,
+    lineHeight: 17,
+  },
+  railGhostBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    paddingVertical: 9,
+    paddingHorizontal: 11,
+    borderRadius: 8,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.borderStrong,
+  },
+  railGhostBtnText: {
+    color: THEME.accent,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  railLinkText: {
+    color: THEME.accent,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  railRecoveryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  railRecoveryName: {
+    width: 72,
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  railRecoveryTrack: {
+    flex: 1,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: THEME.surfaceRaised,
+    overflow: 'hidden',
+    marginHorizontal: 8,
+  },
+  railRecoveryFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  railRecoveryStatus: {
+    width: 56,
+    textAlign: 'right',
+    fontSize: 11,
+    fontWeight: '700',
+    ...TABULAR_NUMS,
+  },
+  railNotePreview: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    fontStyle: 'italic',
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: THEME.border,
+  },
+  tabularText: {
+    ...TABULAR_NUMS,
+  },
+  sectionMetaBadge: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+    backgroundColor: THEME.surface,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+    overflow: 'hidden',
+    ...TABULAR_NUMS,
+  },
+  restDayBadge: {
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.borderStrong,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  restDayBadgeText: {
+    color: THEME.textMuted,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+  },
+  secondaryOutlineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+    paddingVertical: 11,
+    borderRadius: 10,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.borderStrong,
+  },
+  secondaryOutlineBtnText: {
+    color: THEME.text,
+    fontWeight: '700',
+    fontSize: 13,
   },
   spontaneousLaunchBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: THEME.accent,
+    justifyContent: 'space-between',
+    backgroundColor: THEME.surface,
+    borderWidth: 1,
+    borderColor: withAlpha(THEME.accent, 0.42),
     marginBottom: 12,
     marginTop: 4,
     borderRadius: 12,
-    paddingVertical: 15,
-    ...glowShadow(),
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+  },
+  spontaneousLaunchLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: 8,
+  },
+  spontaneousLaunchIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    backgroundColor: THEME.accentMuted,
+    borderWidth: 1,
+    borderColor: withAlpha(THEME.accent, 0.3),
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
   },
   spontaneousLaunchBtnText: {
-    color: '#FFF',
+    color: THEME.text,
     fontWeight: '700',
     fontSize: 14,
   },
+  spontaneousLaunchSub: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    marginTop: 2,
+  },
   historyPaneRow: {
     flexDirection: 'row',
+    backgroundColor: THEME.surface,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 12,
+    padding: 4,
     marginBottom: 14,
   },
   historyPaneBtn: {
@@ -5228,16 +5935,14 @@ const buildStyles = () => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: THEME.surface,
+    paddingVertical: 9,
+    borderRadius: 9,
     borderWidth: 1,
-    borderColor: THEME.border,
-    paddingVertical: 10,
-    marginRight: 8,
-    borderRadius: 10,
+    borderColor: 'transparent',
   },
   historyPaneBtnActive: {
-    backgroundColor: THEME.accent,
-    borderColor: THEME.accent,
+    backgroundColor: THEME.surfaceRaised,
+    borderColor: withAlpha(THEME.accent, 0.4),
   },
   historyPaneBtnText: {
     color: THEME.textMuted,
@@ -5246,25 +5951,29 @@ const buildStyles = () => StyleSheet.create({
     marginLeft: 6,
   },
   historyPaneBtnTextActive: {
-    color: '#FFF',
+    color: THEME.text,
+    fontWeight: '700',
   },
   todayPaneRow: {
     flexDirection: 'row',
-    marginBottom: 12,
-  },
-  todayPaneBtn: {
-    flex: 1,
     backgroundColor: THEME.surface,
     borderWidth: 1,
     borderColor: THEME.border,
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 14,
+  },
+  todayPaneBtn: {
+    flex: 1,
     paddingVertical: 9,
     alignItems: 'center',
-    marginRight: 8,
-    borderRadius: 10,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
   todayPaneBtnActive: {
-    backgroundColor: THEME.accent,
-    borderColor: THEME.accent,
+    backgroundColor: THEME.surfaceRaised,
+    borderColor: withAlpha(THEME.accent, 0.4),
   },
   todayPaneBtnText: {
     color: THEME.textMuted,
@@ -5272,7 +5981,238 @@ const buildStyles = () => StyleSheet.create({
     fontSize: 13,
   },
   todayPaneBtnTextActive: {
+    color: THEME.text,
+    fontWeight: '700',
+  },
+  heatmapCountBadge: {
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.borderStrong,
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  heatmapCountText: {
+    color: THEME.text,
+    fontSize: 11,
+    fontWeight: '700',
+    ...TABULAR_NUMS,
+  },
+  heatmapGridWrap: {
+    flexDirection: 'row',
+    marginTop: 14,
+    alignItems: 'flex-start',
+  },
+  heatmapDayAxis: {
+    width: 16,
+    marginRight: 6,
+  },
+  heatmapDayAxisText: {
+    color: THEME.textMuted,
+    fontSize: 9,
+    fontWeight: '700',
+    height: 14,
+    lineHeight: 14,
+    marginBottom: 4,
+  },
+  heatmapCellEmpty: {
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  heatmapCellToday: {
+    borderWidth: 1.5,
+    borderColor: THEME.accent,
+  },
+  heatmapCellSelected: {
+    borderWidth: 1.5,
+    borderColor: THEME.text,
+  },
+  heatmapInspector: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    borderRadius: 9,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  heatmapInspectorDate: {
+    color: THEME.text,
+    fontSize: 12,
+    fontWeight: '800',
+    ...TABULAR_NUMS,
+  },
+  heatmapInspectorDetail: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  heatmapInspectorBtn: {
+    backgroundColor: THEME.accentMuted,
+    borderWidth: 1,
+    borderColor: withAlpha(THEME.accent, 0.35),
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 7,
+    marginLeft: 10,
+  },
+  heatmapInspectorBtnText: {
+    color: THEME.accent,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  heatmapLegendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    marginTop: 10,
+  },
+  heatmapLegendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 12,
+  },
+  heatmapLegendSwatch: {
+    width: 10,
+    height: 10,
+    borderRadius: 3,
+    marginRight: 5,
+  },
+  heatmapLegendText: {
+    color: THEME.textMuted,
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  emptyStateCard: {
+    backgroundColor: THEME.surface,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 14,
+    padding: 20,
+    alignItems: 'center',
+  },
+  emptyStateIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  emptyStateTitle: {
+    color: THEME.text,
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  emptyStateDesc: {
+    color: THEME.textMuted,
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 19,
+    marginTop: 6,
+    maxWidth: 360,
+  },
+  emptyPreviewBox: {
+    alignSelf: 'stretch',
+    marginTop: 14,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    opacity: 0.72,
+  },
+  emptyPreviewDate: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: '700',
+    ...TABULAR_NUMS,
+  },
+  emptyPreviewTag: {
+    color: THEME.accent,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  emptyPreviewMeta: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    marginTop: 4,
+    ...TABULAR_NUMS,
+  },
+  emptyActionRow: {
+    flexDirection: 'row',
+    alignSelf: 'stretch',
+    marginTop: 14,
+  },
+  emptyActionBtn: {
+    flex: 1,
+    paddingVertical: 11,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.borderStrong,
+    marginHorizontal: 4,
+  },
+  emptyActionBtnPrimary: {
+    backgroundColor: THEME.accent,
+    borderColor: THEME.accent,
+  },
+  emptyActionBtnText: {
+    color: THEME.text,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  emptyActionBtnPrimaryText: {
     color: '#FFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  emptyPrSampleRow: {
+    flexDirection: 'row',
+    alignSelf: 'stretch',
+    marginTop: 14,
+    marginBottom: 14,
+  },
+  emptyPrSampleChip: {
+    flex: 1,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 10,
+    padding: 10,
+    marginHorizontal: 4,
+    opacity: 0.75,
+  },
+  emptyPrSampleName: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  emptyPrSampleVal: {
+    color: THEME.text,
+    fontSize: 14,
+    fontWeight: '800',
+    marginTop: 2,
+    ...TABULAR_NUMS,
+  },
+  historyDateText: {
+    color: THEME.text,
+    fontWeight: '700',
+    fontSize: 14,
+    ...TABULAR_NUMS,
+  },
+  historyMetaText: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    marginTop: 5,
+    ...TABULAR_NUMS,
   },
   recoveryPanelCard: {
     backgroundColor: THEME.surface,
@@ -5939,14 +6879,15 @@ const buildStyles = () => StyleSheet.create({
   },
   viewTitle: {
     color: THEME.text,
-    marginBottom: 16,
-    fontSize: 30,
+    fontFamily: FONT_DISPLAY,
+    marginBottom: 14,
+    fontSize: 28,
     fontWeight: '800',
     letterSpacing: -0.6,
   },
   card: {
     backgroundColor: THEME.surface,
-    padding: 14,
+    padding: 15,
     marginBottom: 12,
     borderWidth: 1,
     borderColor: THEME.border,
@@ -5954,7 +6895,8 @@ const buildStyles = () => StyleSheet.create({
   },
   cardTitle: {
     color: THEME.text,
-    fontSize: 17,
+    fontFamily: FONT_DISPLAY,
+    fontSize: 16,
     fontWeight: '800',
   },
   cardMutedText: {
@@ -5978,9 +6920,11 @@ const buildStyles = () => StyleSheet.create({
     alignItems: 'center',
     backgroundColor: THEME.surfaceLight,
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 10,
     marginBottom: 8,
-    borderLeftWidth: 4,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderLeftWidth: 3,
   },
   clearImpromptuBtn: {
     marginTop: 10,
@@ -5988,8 +6932,8 @@ const buildStyles = () => StyleSheet.create({
   },
   toggleCard: {
     backgroundColor: THEME.surface,
-    borderRadius: 12,
-    padding: 14,
+    borderRadius: 14,
+    padding: 15,
     marginBottom: 12,
     borderWidth: 1,
     borderColor: THEME.border,
@@ -6016,7 +6960,7 @@ const buildStyles = () => StyleSheet.create({
     padding: 24,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: THEME.success,
+    borderColor: withAlpha(THEME.success, 0.45),
     borderRadius: 14,
     ...SHADOW_CARD,
   },
@@ -6035,8 +6979,9 @@ const buildStyles = () => StyleSheet.create({
     backgroundColor: THEME.accent,
     paddingVertical: 12,
     alignItems: 'center',
-    borderRadius: 16,
-    ...glowShadow(),
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: withAlpha('#FFFFFF', 0.12),
   },
   primaryButtonText: {
     color: '#FFF',
@@ -6046,14 +6991,16 @@ const buildStyles = () => StyleSheet.create({
   smallAccentBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: THEME.accent,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    backgroundColor: THEME.accentMuted,
+    borderWidth: 1,
+    borderColor: withAlpha(THEME.accent, 0.38),
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
   },
   smallAccentBtnText: {
-    color: '#FFF',
-    fontWeight: '600',
+    color: THEME.accent,
+    fontWeight: '700',
     fontSize: 12,
     marginLeft: 4,
   },
@@ -6075,14 +7022,16 @@ const buildStyles = () => StyleSheet.create({
   },
   assignBtn: {
     backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 12,
+    borderRadius: 10,
   },
   heatmapCell: {
     width: 14,
     height: 14,
-    borderRadius: 3,
+    borderRadius: 3.5,
     marginBottom: 4,
   },
   modalOverlay: {
@@ -6413,6 +7362,7 @@ const buildStyles = () => StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     textAlign: 'center',
+    ...TABULAR_NUMS,
   },
   logInputDisabled: {
     backgroundColor: THEME.surfaceRaised,
@@ -6783,10 +7733,10 @@ const buildStyles = () => StyleSheet.create({
   ringGoal: { color: THEME.textMuted, fontSize: 20, fontWeight: '700' },
   ringLabel: { color: THEME.textMuted, fontSize: 10, fontWeight: '800', letterSpacing: 1.4, marginTop: 2 },
   ringHint: { color: THEME.textMuted, fontSize: 12, marginTop: 10, fontWeight: '600' },
-  goalDaysText: { color: THEME.text, fontWeight: '800', fontSize: 12, marginHorizontal: 8 },
+  goalDaysText: { color: THEME.text, fontWeight: '800', fontSize: 12, marginHorizontal: 8, ...TABULAR_NUMS },
   volRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 14 },
   volCol: { flex: 1, alignItems: 'center' },
-  volValue: { color: THEME.textMuted, fontSize: 9, fontWeight: '700', height: 14 },
+  volValue: { color: THEME.textMuted, fontSize: 9, fontWeight: '700', height: 14, ...TABULAR_NUMS },
   volTrack: { width: 18, height: 90, justifyContent: 'flex-end', backgroundColor: THEME.surfaceLight, borderRadius: 6, overflow: 'hidden' },
   volFill: { width: '100%', borderRadius: 6 },
   volLabel: { color: THEME.textMuted, fontSize: 9, fontWeight: '600', marginTop: 6 },

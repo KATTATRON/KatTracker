@@ -1,14 +1,28 @@
-// Central theme. The active palette is applied before any StyleSheet is created;
-// switching themes mutates THEME and callers rebuild their styles.
 import { Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
-export const THEME_STORAGE_KEY = '@kat_tracker_theme_v1';
 
 export const withAlpha = (hex, alpha) => {
-  const h = hex.replace('#', '');
-  const n = parseInt(h, 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+  if (!hex || typeof hex !== 'string' || !hex.startsWith('#')) return hex;
+  const clean = hex.slice(1);
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  const n = parseInt(full, 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+};
+
+export const FONT_DISPLAY = Platform.select({
+  web: '"Space Grotesk", "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
+  default: undefined,
+});
+
+export const FONT_MONO = Platform.select({
+  web: '"JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace',
+  default: 'monospace',
+});
+
+export const TABULAR_NUMS = {
+  fontVariant: ['tabular-nums'],
 };
 
 const makePalette = (accent, accentAlt, bannerBg) => ({
@@ -18,50 +32,39 @@ const makePalette = (accent, accentAlt, bannerBg) => ({
   bannerBg,
 });
 
-// All accents keep white text readable on top of them.
 export const THEMES = {
-  ember: { name: 'Ember', colors: makePalette('#F2552C', '#F5A524', '#2A140D') },
-  crimson: { name: 'Crimson', colors: makePalette('#E5484D', '#F5A524', '#2A1213') },
-  cobalt: { name: 'Cobalt', colors: makePalette('#3E7BFA', '#5EC8F2', '#101A2E') },
-  forest: { name: 'Forest', colors: makePalette('#2F9E6B', '#B5D334', '#0F2219') },
+  ember: { name: 'Ember', colors: makePalette('#E85D2A', '#F59E0B', '#1E1410') },
+  crimson: { name: 'Crimson', colors: makePalette('#E14B56', '#F59E0B', '#211216') },
+  cobalt: { name: 'Cobalt', colors: makePalette('#3B82F6', '#38BDF8', '#0F192B') },
+  forest: { name: 'Forest', colors: makePalette('#10B981', '#A3E635', '#0D1F19') },
 };
 
-// Old stored theme keys -> new ones
 const LEGACY_KEYS = { violet: 'ember', emerald: 'forest', gold: 'ember' };
-const resolveKey = (key) => (THEMES[key] ? key : (LEGACY_KEYS[key] || null));
+
+let activeThemeKey = 'ember';
 
 export const THEME = {
-  background: '#0C0C0D',
-  surface: '#151517',
-  surfaceLight: '#1C1C1F',
-  surfaceRaised: '#26262A',
-  text: '#F2F2F0',
-  textMuted: '#8A8A90',
-  border: '#232327',
-  success: '#3DD68C',
-  successMuted: 'rgba(61, 214, 140, 0.14)',
+  background: '#0A0D12',
+  surface: '#11161F',
+  surfaceLight: '#171E2B',
+  surfaceRaised: '#1E2736',
+  text: '#F3F5F8',
+  textMuted: '#8B95A7',
+  border: '#222B3A',
+  borderStrong: '#2E3A4E',
+  success: '#34D399',
+  successMuted: 'rgba(52, 211, 153, 0.14)',
   warning: '#F5A524',
-  danger: '#E5484D',
+  danger: '#F05252',
   ...THEMES.ember.colors,
 };
 
-let activeKey = 'ember';
-try {
-  if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
-    const stored = resolveKey(localStorage.getItem(THEME_STORAGE_KEY));
-    if (stored) activeKey = stored;
-  }
-} catch (e) { /* ignore */ }
-Object.assign(THEME, THEMES[activeKey].colors);
-
-export const getActiveThemeKey = () => activeKey;
-
-// Switch palette instantly (no reload). Callers must rebuild their styles afterwards.
 export const applyTheme = (key) => {
-  const resolved = resolveKey(key);
-  if (!resolved) return false;
-  activeKey = resolved;
+  const mapped = LEGACY_KEYS[key] || key;
+  const resolved = THEMES[mapped] ? mapped : 'ember';
+  activeThemeKey = resolved;
   Object.assign(THEME, THEMES[resolved].colors);
-  try { AsyncStorage.setItem(THEME_STORAGE_KEY, resolved); } catch (e) { /* ignore */ }
-  return true;
+  return resolved;
 };
+
+export const getActiveThemeKey = () => activeThemeKey;

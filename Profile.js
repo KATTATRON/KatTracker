@@ -6,7 +6,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path, G, Circle, Ellipse, Line, Defs, LinearGradient, Stop } from 'react-native-svg';
-import { THEME, THEMES, getActiveThemeKey, withAlpha } from './theme';
+import { THEME, THEMES, getActiveThemeKey, withAlpha, FONT_DISPLAY, TABULAR_NUMS } from './theme';
 
 // ---------- small helpers ----------
 const sessionsOf = (history, dateStr) => {
@@ -206,29 +206,29 @@ const buildStyles = () => StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(5,5,8,0.86)', justifyContent: 'center', padding: 12 },
   sheet: { backgroundColor: THEME.background, borderRadius: 18, borderWidth: 1, borderColor: THEME.border, maxHeight: '94%', overflow: 'hidden', ...SHADOW },
   sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18, paddingTop: 16, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: THEME.border },
-  sheetTitle: { color: THEME.text, fontSize: 20, fontWeight: '800', letterSpacing: -0.3 },
+  sheetTitle: { color: THEME.text, fontFamily: FONT_DISPLAY, fontSize: 20, fontWeight: '800', letterSpacing: -0.3 },
   card: { backgroundColor: THEME.surface, borderRadius: 14, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: THEME.border },
-  cardTitle: { color: THEME.text, fontSize: 15, fontWeight: '800', letterSpacing: -0.2 },
+  cardTitle: { color: THEME.text, fontFamily: FONT_DISPLAY, fontSize: 15, fontWeight: '800', letterSpacing: -0.2 },
   muted: { color: THEME.textMuted, fontSize: 12 },
   label: { color: THEME.textMuted, fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
   row: { flexDirection: 'row', alignItems: 'center' },
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   // pill in header
-  pill: { flexDirection: 'row', alignItems: 'center', backgroundColor: THEME.surfaceLight, borderWidth: 1, borderColor: THEME.border, borderRadius: 8, paddingVertical: 4, paddingHorizontal: 8, marginLeft: 10 },
-  pillText: { color: THEME.text, fontSize: 11, fontWeight: '800', letterSpacing: 0.4 },
+  pill: { flexDirection: 'row', alignItems: 'center', backgroundColor: THEME.surfaceLight, borderWidth: 1, borderColor: THEME.borderStrong, borderRadius: 8, paddingVertical: 4, paddingHorizontal: 8, marginLeft: 10 },
+  pillText: { color: THEME.text, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, ...TABULAR_NUMS },
   pillBar: { width: 28, height: 4, borderRadius: 2, backgroundColor: THEME.surfaceRaised, marginLeft: 7, overflow: 'hidden' },
   pillBarFill: { height: '100%', backgroundColor: THEME.accent, borderRadius: 2 },
   // level hero
   hero: { alignItems: 'center', paddingVertical: 16 },
   levelBadge: { width: 88, height: 88, borderRadius: 18, backgroundColor: THEME.accentMuted, borderWidth: 2, borderColor: THEME.accent, alignItems: 'center', justifyContent: 'center' },
-  levelNum: { color: THEME.text, fontSize: 36, fontWeight: '900' },
+  levelNum: { color: THEME.text, fontSize: 36, fontWeight: '900', ...TABULAR_NUMS },
   levelWord: { color: THEME.accent, fontSize: 9, fontWeight: '900', letterSpacing: 2, marginTop: -2 },
-  heroTitle: { color: THEME.text, fontSize: 22, fontWeight: '900', marginTop: 12, letterSpacing: 0.6 },
+  heroTitle: { color: THEME.text, fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: '900', marginTop: 12, letterSpacing: 0.6 },
   xpTrack: { height: 8, borderRadius: 4, backgroundColor: THEME.surfaceRaised, overflow: 'hidden', width: '100%', marginTop: 14 },
   xpFill: { height: '100%', borderRadius: 4, backgroundColor: THEME.accent },
   statGrid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 14 },
   statCell: { width: '33.33%', marginBottom: 10 },
-  statVal: { color: THEME.text, fontSize: 18, fontWeight: '900' },
+  statVal: { color: THEME.text, fontSize: 18, fontWeight: '900', ...TABULAR_NUMS },
   // muscle map
   mapWrap: { alignItems: 'center', marginTop: 12 },
   mapToggle: { flexDirection: 'row', backgroundColor: THEME.surfaceLight, borderRadius: 10, padding: 3, borderWidth: 1, borderColor: THEME.border },
