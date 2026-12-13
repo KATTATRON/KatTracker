@@ -2,11 +2,14 @@
 // Everything is derived from workout history, so it is retroactive and cheap to keep in sync.
 import React, { useState, useMemo } from 'react';
 import {
-  StyleSheet, Text, View, ScrollView, TouchableOpacity, Modal, Platform, Share, Animated, Easing
+  StyleSheet, Text, View, ScrollView, TouchableOpacity, Modal, Platform, Share, Animated, Easing, TextInput
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path, G, Circle, Ellipse, Line, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { THEME, THEMES, getActiveThemeKey, withAlpha, FONT_DISPLAY, TABULAR_NUMS } from './theme';
+import {
+  CatView, CatThumb, MOODS, SLOTS, CATALOG, RARITY, keyOf, isOwned, coinsSpent, defaultCat, coinsForLevel, totalCoinsEarned
+} from './Cat';
 
 // ---------- small helpers ----------
 const sessionsOf = (history, dateStr) => {
@@ -74,47 +77,78 @@ export const LIFTS = [
     match: (n) => (/overhead press|military press/.test(n) || /^shoulder press$/.test(n)) && !/tricep|dumbbell/.test(n) }
 ];
 
+// ---------- streak XP multiplier ----------
+// Gym-day streak (consecutive days with a logged workout) boosts the XP of workouts done on those days.
+export const STREAK_TIERS = [
+  { days: 3, mult: 1.1 },
+  { days: 7, mult: 1.25 },
+  { days: 14, mult: 1.5 },
+  { days: 30, mult: 1.75 },
+  { days: 60, mult: 2 },
+  { days: 100, mult: 2.5 }
+];
+export const streakMultiplier = (streak) => {
+  let m = 1;
+  STREAK_TIERS.forEach((t) => { if (streak >= t.days) m = t.mult; });
+  return m;
+};
+export const nextStreakTier = (streak) => STREAK_TIERS.find((t) => t.days > streak) || null;
+export const fmtMult = (m) => `x${Math.round(m * 100) / 100}`;
+
 // ---------- main computation ----------
 export function computeProfile(history, extras = {}) {
   const dates = Object.keys(history || {}).sort();
   const records = {}; // exercise -> { maxWeight, e1rm }
   const liftBest = {}; // lift id -> best e1rm
-  let sessions = 0; let sets = 0; let volume = 0; let prs = 0;
-  let earlyBird = false; let nightOwl = false;
+  let sessions = 0; let sets = 0; let reps = 0; let volume = 0; let prs = 0;
+  let earlyBird = false; let nightOwl = false; let longestMinutes = 0; let weekendSessions = 0;
+  const exerciseNames = new Set();
   const gymDays = [];
   const weekDays = {};
+  let bonusXp = 0;
+  let runAtDay = 0; let prevDay = null;
 
   dates.forEach((dateStr) => {
     const daySessions = sessionsOf(history, dateStr);
     let dayHadWork = false;
+    let dayBaseXp = 0;
     daySessions.forEach((session) => {
       const exs = (session.exercises || []).filter((ex) => performedSets(ex.sets).length > 0);
       if (!exs.length) return;
       dayHadWork = true;
       sessions += 1;
+      dayBaseXp += 50;
       const started = session.startedAt || session.timestamp;
       if (started && (session.durationSeconds || 0) > 0) {
         const h = new Date(started).getHours();
         if (h < 7) earlyBird = true;
         if (h >= 22) nightOwl = true;
       }
+      longestMinutes = Math.max(longestMinutes, Math.floor((session.durationSeconds || 0) / 60));
+      const [yy, mm, dd] = dateStr.split('-').map(Number);
+      const dow = new Date(yy, (mm || 1) - 1, dd || 1).getDay();
+      if (dow === 0 || dow === 6) weekendSessions += 1;
       const sessionRecs = {};
       exs.forEach((ex) => {
         const key = (ex.name || '').toLowerCase();
+        exerciseNames.add(key);
         const prior = records[key];
         let beat = false;
         performedSets(ex.sets).forEach((s) => {
           sets += 1;
+          dayBaseXp += 10;
           const w = parseFloat(s.weight) || 0;
           const r = parseInt(s.reps, 10) || 0;
+          reps += r;
           volume += w * r;
+          dayBaseXp += (w * r) / 100;
           const e = e1rmOf(w, r);
           if (prior && w > 0 && r > 0 && (w > prior.maxWeight || e > prior.e1rm + 0.01)) beat = true;
           const cur = sessionRecs[key] || { maxWeight: 0, e1rm: 0 };
           sessionRecs[key] = { maxWeight: Math.max(cur.maxWeight, w), e1rm: Math.max(cur.e1rm, e) };
           LIFTS.forEach((l) => { if (l.match(key)) liftBest[l.id] = Math.max(liftBest[l.id] || 0, e); });
         });
-        if (beat) prs += 1;
+        if (beat) { prs += 1; dayBaseXp += 100; }
       });
       Object.keys(sessionRecs).forEach((k) => {
         const p = records[k] || { maxWeight: 0, e1rm: 0 };
@@ -122,7 +156,11 @@ export function computeProfile(history, extras = {}) {
       });
     });
     if (dayHadWork) {
-      gymDays.push(dayNum(dateStr));
+      const dn = dayNum(dateStr);
+      gymDays.push(dn);
+      runAtDay = prevDay !== null && dn === prevDay + 1 ? runAtDay + 1 : 1;
+      prevDay = dn;
+      bonusXp += dayBaseXp * (streakMultiplier(runAtDay) - 1);
       const wk = mondayKey(dateStr);
       weekDays[wk] = (weekDays[wk] || 0) + 1;
     }
@@ -134,17 +172,30 @@ export function computeProfile(history, extras = {}) {
     bestStreak = Math.max(bestStreak, run);
     prev = d;
   });
+  // current streak: run ending today (or yesterday, so an unlogged morning doesn't break it)
+  const now = new Date();
+  const todayNum = dayNum(`${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`);
+  let currentStreak = 0;
+  if (gymDays.length && gymDays[gymDays.length - 1] >= todayNum - 1) {
+    currentStreak = 1;
+    for (let i = gymDays.length - 1; i > 0 && gymDays[i] - gymDays[i - 1] === 1; i -= 1) currentStreak += 1;
+  }
+  const multiplier = streakMultiplier(currentStreak);
   const bestWeekDays = Math.max(0, ...Object.values(weekDays));
 
   const habitDays = (extras.addictions || []).reduce((n, a) => n + Object.keys(a.history || {}).length, 0);
-  const logDays = ['sleepLog', 'weightLog', 'proteinLog'].reduce((n, k) => n + Object.keys(extras[k] || {}).length, 0);
+  const sleepDays = Object.keys(extras.sleepLog || {}).length;
+  const weightDays = Object.keys(extras.weightLog || {}).length;
+  const proteinDays = Object.keys(extras.proteinLog || {}).length;
+  const logDays = sleepDays + weightDays + proteinDays;
 
   const xpBreakdown = {
     sets: sets * 10,
     workouts: sessions * 50,
     prs: prs * 100,
     volume: Math.floor(volume / 100),
-    habits: habitDays * 5 + logDays * 5
+    habits: habitDays * 5 + logDays * 5,
+    streak: Math.floor(bonusXp)
   };
   const xp = Object.values(xpBreakdown).reduce((a, b) => a + b, 0);
   const level = levelFromXp(xp);
@@ -163,35 +214,82 @@ export function computeProfile(history, extras = {}) {
       tierInfo: tier >= 0 ? RANK_TIERS[tier] : null,
       nextTier: nextStd != null ? RANK_TIERS[tier + 1] : null,
       nextTarget: nextStd != null && bw ? nextStd * bw : null,
-      progress: nextStd != null && bw ? Math.min(1, ratio / nextStd) : 1
+      progress: nextStd != null && bw ? Math.min(1, ratio / nextStd) : (bw && best > 0 ? 1 : 0)
     };
   });
   const topTier = Math.max(-1, ...ranks.map((r) => r.tier));
 
-  const A = (id, icon, title, desc, value, target) => ({ id, icon, title, desc, value, target, unlocked: value >= target });
+  const A = (id, cat, icon, title, desc, value, target) => ({ id, cat, icon, title, desc, value, target, unlocked: value >= target });
   const achievements = [
-    A('first', 'flag', 'First Blood', 'Log your first workout', sessions, 1),
-    A('w10', 'barbell', 'Getting Serious', '10 workouts logged', sessions, 10),
-    A('w50', 'medal', 'Iron Regular', '50 workouts logged', sessions, 50),
-    A('w100', 'trophy', 'Centurion', '100 workouts logged', sessions, 100),
-    A('v10k', 'cube', '10k Club', 'Lift 10,000 kg total', volume, 10000),
-    A('v100k', 'planet', '100k Club', 'Lift 100,000 kg total', volume, 100000),
-    A('v1m', 'rocket', 'Million Kilo', 'Lift 1,000,000 kg total', volume, 1000000),
-    A('pr1', 'ribbon', 'Record Breaker', 'Set your first PR', prs, 1),
-    A('pr10', 'star', 'PR Machine', 'Set 10 PRs', prs, 10),
-    A('pr50', 'sparkles', 'Unstoppable', 'Set 50 PRs', prs, 50),
-    A('s7', 'flame', 'On Fire', '7-day gym streak', bestStreak, 7),
-    A('s30', 'bonfire', 'Unbreakable', '30-day gym streak', bestStreak, 30),
-    A('wk5', 'calendar', 'Iron Week', '5 gym days in one week', bestWeekDays, 5),
-    A('early', 'sunny', 'Early Bird', 'Train before 7am', earlyBird ? 1 : 0, 1),
-    A('night', 'moon', 'Night Owl', 'Train after 10pm', nightOwl ? 1 : 0, 1),
-    A('gold', 'shield-checkmark', 'Gold Standard', 'Reach Gold rank on any lift', topTier + 1, 3),
-    A('diamond', 'diamond', 'Diamond Hands', 'Reach Diamond rank on any lift', topTier + 1, 5)
+    // Workouts
+    A('first', 'Workouts', 'flag', 'First Blood', 'Log your first workout', sessions, 1),
+    A('w5', 'Workouts', 'walk', 'Warming Up', '5 workouts logged', sessions, 5),
+    A('w10', 'Workouts', 'barbell', 'Getting Serious', '10 workouts logged', sessions, 10),
+    A('w25', 'Workouts', 'fitness', 'Habit Forming', '25 workouts logged', sessions, 25),
+    A('w50', 'Workouts', 'medal', 'Iron Regular', '50 workouts logged', sessions, 50),
+    A('w100', 'Workouts', 'trophy', 'Centurion', '100 workouts logged', sessions, 100),
+    A('w250', 'Workouts', 'ribbon', 'Gym Rat', '250 workouts logged', sessions, 250),
+    A('w500', 'Workouts', 'infinite', 'Lifer', '500 workouts logged', sessions, 500),
+    A('long', 'Workouts', 'hourglass', 'Marathon Session', 'Train for 90+ minutes', longestMinutes, 90),
+    A('weekend', 'Workouts', 'cafe', 'Weekend Warrior', '10 workouts on weekends', weekendSessions, 10),
+    // Volume
+    A('v10k', 'Volume', 'cube', '10k Club', 'Lift 10,000 kg total', volume, 10000),
+    A('v50k', 'Volume', 'layers', '50k Club', 'Lift 50,000 kg total', volume, 50000),
+    A('v100k', 'Volume', 'planet', '100k Club', 'Lift 100,000 kg total', volume, 100000),
+    A('v500k', 'Volume', 'earth', 'Half Million', 'Lift 500,000 kg total', volume, 500000),
+    A('v1m', 'Volume', 'rocket', 'Million Kilo', 'Lift 1,000,000 kg total', volume, 1000000),
+    A('v5m', 'Volume', 'sparkles', 'Moon Mover', 'Lift 5,000,000 kg total', volume, 5000000),
+    // Sets & reps
+    A('sets100', 'Sets & Reps', 'list', 'Century Sets', 'Complete 100 sets', sets, 100),
+    A('sets500', 'Sets & Reps', 'repeat', 'Set Machine', 'Complete 500 sets', sets, 500),
+    A('sets1000', 'Sets & Reps', 'git-network', 'Thousand Sets', 'Complete 1,000 sets', sets, 1000),
+    A('sets5000', 'Sets & Reps', 'nuclear', 'Set Overlord', 'Complete 5,000 sets', sets, 5000),
+    A('reps1k', 'Sets & Reps', 'finger-print', '1k Reps', 'Perform 1,000 reps', reps, 1000),
+    A('reps10k', 'Sets & Reps', 'infinite', '10k Reps', 'Perform 10,000 reps', reps, 10000),
+    A('ex10', 'Sets & Reps', 'shapes', 'Variety Pack', 'Train 10 different exercises', exerciseNames.size, 10),
+    A('ex25', 'Sets & Reps', 'apps', 'Exercise Encyclopedia', 'Train 25 different exercises', exerciseNames.size, 25),
+    // PRs
+    A('pr1', 'Records', 'ribbon', 'Record Breaker', 'Set your first PR', prs, 1),
+    A('pr5', 'Records', 'thumbs-up', 'Getting Stronger', 'Set 5 PRs', prs, 5),
+    A('pr10', 'Records', 'star', 'PR Machine', 'Set 10 PRs', prs, 10),
+    A('pr25', 'Records', 'flash', 'Record Hunter', 'Set 25 PRs', prs, 25),
+    A('pr50', 'Records', 'sparkles', 'Unstoppable', 'Set 50 PRs', prs, 50),
+    A('pr100', 'Records', 'diamond', 'Hall of Fame', 'Set 100 PRs', prs, 100),
+    // Streaks
+    A('s3', 'Streaks', 'bonfire', 'Heating Up', '3-day gym streak (x1.1 XP)', bestStreak, 3),
+    A('s7', 'Streaks', 'flame', 'On Fire', '7-day gym streak (x1.25 XP)', bestStreak, 7),
+    A('s14', 'Streaks', 'sunny', 'Two Weeks Strong', '14-day gym streak (x1.5 XP)', bestStreak, 14),
+    A('s30', 'Streaks', 'shield', 'Unbreakable', '30-day gym streak (x1.75 XP)', bestStreak, 30),
+    A('s60', 'Streaks', 'infinite', 'Relentless', '60-day gym streak (x2 XP)', bestStreak, 60),
+    A('s100', 'Streaks', 'planet', 'Centurion Streak', '100-day gym streak (x2.5 XP)', bestStreak, 100),
+    A('wk3', 'Streaks', 'calendar-number', 'Consistent', '3 gym days in one week', bestWeekDays, 3),
+    A('wk5', 'Streaks', 'calendar', 'Iron Week', '5 gym days in one week', bestWeekDays, 5),
+    A('wk7', 'Streaks', 'calendar-clear', 'No Days Off', '7 gym days in one week', bestWeekDays, 7),
+    // Time of day
+    A('early', 'Lifestyle', 'partly-sunny', 'Early Bird', 'Train before 7am', earlyBird ? 1 : 0, 1),
+    A('night', 'Lifestyle', 'moon', 'Night Owl', 'Train after 10pm', nightOwl ? 1 : 0, 1),
+    A('sleep7', 'Lifestyle', 'bed', 'Well Rested', 'Log sleep on 7 days', sleepDays, 7),
+    A('weight7', 'Lifestyle', 'scale', 'Weigh-In Regular', 'Log bodyweight on 7 days', weightDays, 7),
+    A('protein7', 'Lifestyle', 'nutrition', 'Protein Pro', 'Log protein on 7 days', proteinDays, 7),
+    A('logs50', 'Lifestyle', 'journal', 'Data Nerd', 'Log 50 sleep / weight / protein days', logDays, 50),
+    // Ranks & levels
+    A('silver', 'Progress', 'shield-half', 'Silver Lifter', 'Reach Silver rank on any lift', topTier + 1, 2),
+    A('gold', 'Progress', 'shield-checkmark', 'Gold Standard', 'Reach Gold rank on any lift', topTier + 1, 3),
+    A('plat', 'Progress', 'prism', 'Platinum Club', 'Reach Platinum rank on any lift', topTier + 1, 4),
+    A('diamond', 'Progress', 'diamond', 'Diamond Hands', 'Reach Diamond rank on any lift', topTier + 1, 5),
+    A('lv5', 'Progress', 'trending-up', 'Level 5', 'Reach level 5', level, 5),
+    A('lv10', 'Progress', 'podium', 'Level 10', 'Reach level 10', level, 10),
+    A('lv20', 'Progress', 'rocket', 'Level 20', 'Reach level 20', level, 20),
+    // Kat
+    A('catname', 'Kat', 'paw', 'Naming Ceremony', 'Give your Kat a name', extras.catNamed ? 1 : 0, 1),
+    A('cat3', 'Kat', 'shirt', 'Fashion Kat', 'Own 3 cosmetics', extras.catItems || 0, 3),
+    A('cat10', 'Kat', 'sparkles', 'Wardrobe Master', 'Own 10 cosmetics', extras.catItems || 0, 10)
   ];
 
   return {
     xp, level, xpInto: xp - base, xpSpan: next - base, title: titleForLevel(level), xpBreakdown,
-    stats: { sessions, sets, volume, prs, bestStreak, bestWeekDays },
+    stats: { sessions, sets, volume, prs, bestStreak, bestWeekDays, reps },
+    currentStreak, multiplier, nextTier: nextStreakTier(currentStreak),
     achievements, ranks, bodyWeight: bw
   };
 }
@@ -214,10 +312,54 @@ const buildStyles = () => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   // pill in header
-  pill: { flexDirection: 'row', alignItems: 'center', backgroundColor: THEME.surfaceLight, borderWidth: 1, borderColor: THEME.borderStrong, borderRadius: 8, paddingVertical: 4, paddingHorizontal: 8, marginLeft: 10 },
-  pillText: { color: THEME.text, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, ...TABULAR_NUMS },
-  pillBar: { width: 28, height: 4, borderRadius: 2, backgroundColor: THEME.surfaceRaised, marginLeft: 7, overflow: 'hidden' },
-  pillBarFill: { height: '100%', backgroundColor: THEME.accent, borderRadius: 2 },
+  pill: { flexDirection: 'row', alignItems: 'center', backgroundColor: THEME.surfaceLight, borderWidth: 1, borderColor: THEME.borderStrong, borderRadius: 9, paddingVertical: 5, paddingHorizontal: 7, marginLeft: 8, overflow: 'hidden' },
+  pillName: { color: THEME.text, fontSize: 11, fontWeight: '800', letterSpacing: 0.2, marginLeft: 4 },
+  pillLv: { backgroundColor: THEME.accentMuted, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1, marginLeft: 6 },
+  pillLvText: { color: THEME.accent, fontSize: 10, fontWeight: '900', letterSpacing: 0.3, ...TABULAR_NUMS },
+  pillBar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: THEME.surfaceRaised },
+  pillBarFill: { height: '100%', backgroundColor: THEME.accent },
+  streakBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,154,61,0.14)', borderWidth: 1, borderColor: 'rgba(255,154,61,0.55)', borderRadius: 9, paddingVertical: 5, paddingHorizontal: 7, marginLeft: 6 },
+  streakBadgeText: { color: '#FF9A3D', fontSize: 11, fontWeight: '900', marginLeft: 3, ...TABULAR_NUMS },
+  sheetTall: { height: '94%' },
+  coinChip: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(251,191,36,0.12)', borderWidth: 1, borderColor: 'rgba(251,191,36,0.4)', borderRadius: 999, paddingVertical: 4, paddingHorizontal: 10 },
+  coinChipText: { color: '#FBBF24', fontWeight: '900', fontSize: 14, marginLeft: 6, ...TABULAR_NUMS },
+  catName: { color: THEME.text, fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: '900', letterSpacing: -0.3 },
+  nameInput: { color: THEME.text, fontSize: 18, fontWeight: '800', backgroundColor: THEME.surfaceLight, borderWidth: 1, borderColor: THEME.accent, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, minWidth: 190, textAlign: 'center' },
+  nameSave: { backgroundColor: THEME.accent, width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
+  wardrobeBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.accent, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 20, marginTop: 14, alignSelf: 'stretch' },
+  multBig: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: THEME.border, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10 },
+  multBigText: { color: THEME.textMuted, fontWeight: '900', fontSize: 15, marginLeft: 5, ...TABULAR_NUMS },
+  tierRow: { flexDirection: 'row', marginTop: 12, marginHorizontal: -3 },
+  tierCell: { flex: 1, alignItems: 'center', borderWidth: 1, borderColor: THEME.border, borderRadius: 9, paddingVertical: 7, marginHorizontal: 3, backgroundColor: THEME.surfaceLight },
+  tierDays: { color: THEME.textMuted, fontSize: 11, fontWeight: '800', ...TABULAR_NUMS },
+  tierMult: { color: THEME.textMuted, fontSize: 10, fontWeight: '800', marginTop: 2, ...TABULAR_NUMS },
+  achMini: { width: 34, height: 34, borderRadius: 10, backgroundColor: THEME.accentMuted, borderWidth: 1, borderColor: THEME.accent, alignItems: 'center', justifyContent: 'center', marginRight: 6, marginBottom: 6 },
+  viewAllBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.surfaceLight, borderWidth: 1, borderColor: THEME.borderStrong, borderRadius: 12, paddingVertical: 12, marginTop: 16 },
+  viewAllText: { color: THEME.text, fontWeight: '800', fontSize: 13, marginRight: 4 },
+  filterChip: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: THEME.border, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12, marginRight: 6, backgroundColor: THEME.surface },
+  filterChipOn: { borderColor: THEME.accent, backgroundColor: THEME.accentMuted },
+  filterChipText: { color: THEME.textMuted, fontSize: 12, fontWeight: '800' },
+  achRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: THEME.surface, borderWidth: 1, borderColor: THEME.border, borderRadius: 12, padding: 12, marginBottom: 8 },
+  achRowOn: { borderColor: THEME.borderStrong, backgroundColor: THEME.surfaceLight },
+  achIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: THEME.surfaceRaised, borderWidth: 1, borderColor: THEME.border, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  achRowTitle: { color: THEME.text, fontSize: 14, fontWeight: '800', flex: 1, marginRight: 8 },
+  achRowCount: { color: THEME.textMuted, fontSize: 12, fontWeight: '800', ...TABULAR_NUMS },
+  shopPreview: { alignItems: 'center', paddingVertical: 12 },
+  shopGrid: { flexDirection: 'row', flexWrap: 'wrap', padding: 10, paddingTop: 12 },
+  shopCellWrap: { width: '33.33%', padding: 4 },
+  shopCell: { alignItems: 'center', backgroundColor: THEME.surface, borderWidth: 1.5, borderColor: THEME.border, borderRadius: 14, paddingTop: 8, paddingBottom: 10, overflow: 'hidden' },
+  shopName: { color: THEME.text, fontSize: 11, fontWeight: '800', marginTop: 6, maxWidth: '92%' },
+  shopPrice: { color: '#FBBF24', fontSize: 12, fontWeight: '900', marginLeft: 4, ...TABULAR_NUMS },
+  shopOwned: { color: THEME.textMuted, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 },
+  shopOn: { color: THEME.success, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 },
+  rarityBar: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3 },
+  shopBar: { flexDirection: 'row', alignItems: 'center', padding: 14, borderTopWidth: 1, borderTopColor: THEME.border, backgroundColor: THEME.surface },
+  buyBtn: { backgroundColor: THEME.accent, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 18, alignItems: 'center' },
+  buyBtnText: { color: '#FFF', fontWeight: '900', fontSize: 14 },
+  mapSummary: { flexDirection: 'row', justifyContent: 'center', marginBottom: 12 },
+  mapSummaryItem: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 10 },
+  mapSummaryNum: { color: THEME.text, fontWeight: '900', fontSize: 15, marginRight: 4, ...TABULAR_NUMS },
+  mapSummaryLbl: { color: THEME.textMuted, fontSize: 11, fontWeight: '700' },
   // level hero
   hero: { alignItems: 'center', paddingVertical: 16 },
   levelBadge: { width: 88, height: 88, borderRadius: 18, backgroundColor: THEME.accentMuted, borderWidth: 2, borderColor: THEME.accent, alignItems: 'center', justifyContent: 'center' },
@@ -233,7 +375,7 @@ const buildStyles = () => StyleSheet.create({
   mapWrap: { alignItems: 'center', marginTop: 12 },
   mapToggle: { flexDirection: 'row', backgroundColor: THEME.surfaceLight, borderRadius: 10, padding: 3, borderWidth: 1, borderColor: THEME.border },
   mapToggleBtn: { paddingVertical: 6, paddingHorizontal: 16, borderRadius: 8 },
-  mapToggleActive: { backgroundColor: THEME.accent },
+  mapToggleActive: { backgroundColor: THEME.surfaceRaised, borderWidth: 1, borderColor: THEME.borderStrong },
   mapToggleText: { color: THEME.textMuted, fontSize: 12, fontWeight: '800' },
   mapStage: { marginTop: 10, paddingVertical: 8, paddingHorizontal: 20, borderRadius: 14, backgroundColor: THEME.background, borderWidth: 1, borderColor: THEME.border },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginTop: 12 },
@@ -282,50 +424,69 @@ const s = buildStyles();
 export const rebuildProfileStyles = () => Object.assign(s, buildStyles());
 
 // ---------- components ----------
-export function LevelPill({ profile, onPress }) {
+export function Coin({ size = 16 }) {
   return (
-    <TouchableOpacity style={s.pill} onPress={onPress} activeOpacity={0.8}>
-      <Ionicons name="flash" size={12} color={THEME.accent} />
-      <Text style={s.pillText}> LV {profile.level}</Text>
-      <View style={s.pillBar}><View style={[s.pillBarFill, { width: `${Math.min(100, (profile.xpInto / profile.xpSpan) * 100)}%` }]} /></View>
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#FBBF24', borderWidth: 1.5, borderColor: '#B7791F', alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: '#7A4A06', fontSize: size * 0.58, fontWeight: '900', lineHeight: size * 0.7 }}>K</Text>
+    </View>
+  );
+}
+
+export function LevelPill({ profile, onPress }) {
+  const pct = Math.min(100, (profile.xpInto / profile.xpSpan) * 100);
+  return (
+    <TouchableOpacity style={s.pill} onPress={onPress} activeOpacity={0.8} accessibilityLabel="Open profile">
+      <Ionicons name="person-circle" size={16} color={THEME.accent} />
+      <Text style={s.pillName}>Profile</Text>
+      <View style={s.pillLv}><Text style={s.pillLvText}>LV {profile.level}</Text></View>
+      <View style={s.pillBar}><View style={[s.pillBarFill, { width: `${pct}%` }]} /></View>
+    </TouchableOpacity>
+  );
+}
+
+// Shown in the header while a streak bonus is active.
+export function StreakBadge({ profile, onPress }) {
+  if (!profile || profile.multiplier <= 1) return null;
+  return (
+    <TouchableOpacity style={s.streakBadge} onPress={onPress} activeOpacity={0.8} accessibilityLabel="XP streak multiplier">
+      <Ionicons name="flame" size={13} color="#FF9A3D" />
+      <Text style={s.streakBadgeText}>{fmtMult(profile.multiplier)} XP</Text>
     </TouchableOpacity>
   );
 }
 
 const statusLabel = { Ready: 'Ready to train', Recovering: 'Recovering', Fatigued: 'Fatigued' };
 
-// ---- Anatomical muscle map (SVG). Left half is drawn, right half is mirrored. ----
+// ---- Anatomical muscle map (SVG). The left half is drawn and mirrored for the right. ----
+const SILHOUETTE = 'M100 56 L91 56 C80 58 70 60 62 66 C52 70 44 76 42 88 C40 104 38 122 36 140 C34 160 32 184 30 204 C30 212 36 216 42 214 C48 212 50 206 50 198 C52 176 54 156 58 138 C60 128 62 116 64 104 C66 118 68 140 70 160 C72 176 72 188 70 200 C68 232 66 262 70 290 C72 312 70 332 72 348 C70 360 66 364 66 368 L90 368 C92 360 92 352 92 344 C94 322 94 300 96 280 C98 250 98 220 100 196 Z';
+const DELT = 'M62 66 C52 70 44 76 42 88 C42 98 46 106 52 108 C58 104 62 94 64 82 C64 76 64 70 62 66 Z';
+const ARM = 'M46 106 C42 118 40 132 40 142 C46 146 52 146 56 142 C58 130 60 116 62 106 C56 108 50 108 46 104 Z';
+const FOREARM = 'M40 146 C38 166 36 186 34 204 C36 212 42 212 46 208 C48 190 52 168 56 146 C52 148 44 148 40 146 Z';
+const CALF = 'M72 290 C70 312 72 332 74 346 L90 346 C92 330 94 310 96 288 C90 292 78 294 72 290 Z';
 const MAP = {
-  base: {
-    head: null,
-    neutral: [
-      'M 98 168 L 80 166 C 76 172 74 178 76 186 L 98 186 Z', // hips
-      'M 76 262 C 74 286 74 316 78 352 L 90 352 C 94 316 96 286 94 262 Z' // shin
-    ]
-  },
   front: [
-    { cat: 'Shoulders', d: 'M 72 64 C 58 64 48 72 46 86 C 45 96 48 102 54 104 L 68 96 C 74 88 76 74 72 64 Z' },
-    { cat: 'Chest', d: 'M 98 70 L 76 68 C 72 76 70 90 76 100 C 84 108 94 106 98 102 Z' },
-    { cat: 'Core', d: 'M 98 108 L 84 110 C 82 130 84 150 88 166 L 98 170 Z', abs: true },
-    { cat: 'Core', d: 'M 82 112 C 76 128 76 150 82 166 L 86 164 C 82 150 82 130 84 112 Z' },
-    { cat: 'Biceps', d: 'M 54 106 C 46 112 42 128 44 146 C 46 152 54 152 58 148 C 62 132 62 116 58 106 Z' },
-    { cat: 'Forearms', d: 'M 54 150 C 48 168 46 186 46 204 C 50 210 58 210 60 204 C 62 186 64 168 62 152 Z' },
-    { cat: 'Legs', d: 'M 98 188 L 78 186 C 72 210 72 236 76 258 C 82 266 92 266 96 258 C 98 236 100 210 98 188 Z' }
+    { cat: 'Shoulders', d: DELT },
+    { cat: 'Chest', d: 'M98 74 L66 72 C62 82 62 94 68 102 C78 108 92 108 98 102 Z' },
+    { cat: 'Core', d: 'M98 112 L78 112 C76 130 76 152 78 170 C84 176 92 178 98 180 Z', abs: true },
+    { cat: 'Biceps', d: ARM },
+    { cat: 'Forearms', d: FOREARM },
+    { cat: 'Legs', d: 'M98 198 L72 196 C70 224 68 254 72 284 C80 290 92 288 96 282 C98 254 98 226 98 198 Z' },
+    { cat: 'Legs', d: CALF }
   ],
   back: [
-    { cat: 'Back', d: 'M 98 50 L 82 62 C 78 68 84 76 98 84 Z' },
-    { cat: 'Shoulders', d: 'M 72 64 C 58 64 48 72 46 86 C 45 96 48 102 54 104 L 68 96 C 74 88 76 74 72 64 Z' },
-    { cat: 'Back', d: 'M 98 86 L 82 74 C 72 84 72 108 78 130 C 84 142 92 148 98 150 Z' },
-    { cat: 'Lower Back', d: 'M 98 152 L 84 150 C 82 158 84 164 88 168 L 98 170 Z' },
-    { cat: 'Triceps', d: 'M 54 106 C 46 112 42 128 44 146 C 46 152 54 152 58 148 C 62 132 62 116 58 106 Z' },
-    { cat: 'Forearms', d: 'M 54 150 C 48 168 46 186 46 204 C 50 210 58 210 60 204 C 62 186 64 168 62 152 Z' },
-    { cat: 'Legs', d: 'M 98 170 L 80 168 C 74 178 76 192 84 198 C 92 202 98 198 98 196 Z' },
-    { cat: 'Legs', d: 'M 96 200 L 78 198 C 74 222 74 244 78 258 C 86 264 94 262 96 254 Z' },
-    { cat: 'Legs', d: 'M 78 262 C 72 282 74 306 82 338 L 90 338 C 96 306 98 282 94 262 Z' }
+    { cat: 'Back', d: 'M98 58 L90 58 C80 60 72 64 66 70 C72 80 86 88 98 92 Z' },
+    { cat: 'Shoulders', d: DELT },
+    { cat: 'Back', d: 'M98 94 L68 80 C62 96 64 116 70 134 C80 146 92 150 98 150 Z' },
+    { cat: 'Lower Back', d: 'M98 152 L74 140 C72 152 74 164 78 172 C86 176 92 178 98 180 Z' },
+    { cat: 'Triceps', d: ARM },
+    { cat: 'Forearms', d: FOREARM },
+    { cat: 'Legs', d: 'M98 182 L72 176 C68 188 70 202 80 210 C90 214 98 210 98 208 Z' },
+    { cat: 'Legs', d: 'M98 212 L74 208 C70 232 70 258 74 284 C82 290 92 288 96 282 C98 256 98 232 98 212 Z' },
+    { cat: 'Legs', d: CALF }
   ]
 };
 
-const parseHex = (c) => (typeof c === 'string' && c[0] === '#' ? c : '#4B4B63');
+const parseHex = (c) => (typeof c === 'string' && c[0] === '#' ? c : '#3A465C');
 
 export function MuscleMap({ recovery }) {
   const [side, setSide] = useState('front');
@@ -334,34 +495,32 @@ export function MuscleMap({ recovery }) {
   (recovery || []).forEach((r) => { by[r.category] = r; });
   const parts = side === 'front' ? MAP.front : MAP.back;
   const info = picked ? by[picked] : null;
+  const counts = { Ready: 0, Recovering: 0, Fatigued: 0 };
+  const statusColor = { Ready: '#34D399', Recovering: '#FBBF24', Fatigued: '#F87171' };
+  RECOVERY_ORDER.forEach((cat) => {
+    const r = by[cat];
+    if (r && counts[r.status] != null) { counts[r.status] += 1; statusColor[r.status] = parseHex(r.color); }
+  });
 
   const renderHalf = (mirror) => (
     <G transform={mirror ? 'translate(200,0) scale(-1,1)' : undefined} key={mirror ? 'r' : 'l'}>
-      {MAP.base.neutral.map((d, i) => (
-        <Path key={`n${i}`} d={d} fill="#1E1E2E" stroke="#2D2D44" strokeWidth="1" />
-      ))}
-      {/* hand + foot */}
-      <Ellipse cx="53" cy="214" rx="6" ry="9" fill="#1E1E2E" stroke="#2D2D44" strokeWidth="1" />
-      <Ellipse cx="83" cy="358" rx="10" ry="6" fill="#1E1E2E" stroke="#2D2D44" strokeWidth="1" />
       {parts.map((p, i) => {
-        const color = parseHex(by[p.cat]?.color);
+        const color = by[p.cat] ? parseHex(by[p.cat].color) : '#3A465C';
         const active = picked === p.cat;
         const dim = picked && !active;
         return (
-          <G key={i} opacity={dim ? 0.45 : 1}>
-            {/* soft glow underlay */}
-            <Path d={p.d} fill="none" stroke={color} strokeWidth={active ? 9 : 6} strokeOpacity={active ? 0.5 : 0.28} strokeLinejoin="round" />
+          <G key={i} opacity={dim ? 0.38 : 1}>
             <Path
               d={p.d}
               fill={color}
-              fillOpacity={0.88}
-              stroke={active ? '#FFFFFF' : 'rgba(255,255,255,0.35)'}
-              strokeWidth={active ? 2 : 0.8}
+              fillOpacity={0.92}
+              stroke={active ? '#FFFFFF' : '#0A0D12'}
+              strokeWidth={active ? 2 : 1.2}
               strokeLinejoin="round"
               onPress={() => setPicked(active ? null : p.cat)}
             />
-            {p.abs ? [122, 136, 150].map((y) => (
-              <Line key={y} x1="86" y1={y} x2="98" y2={y} stroke="#0B0B14" strokeOpacity="0.55" strokeWidth="1.6" />
+            {p.abs ? [126, 142, 158].map((y) => (
+              <Line key={y} x1="82" y1={y} x2="98" y2={y} stroke="#0A0D12" strokeOpacity="0.5" strokeWidth="1.4" />
             )) : null}
           </G>
         );
@@ -371,28 +530,39 @@ export function MuscleMap({ recovery }) {
 
   return (
     <View style={s.mapWrap}>
+      <View style={s.mapSummary}>
+        {Object.keys(counts).map((k) => (
+          <View key={k} style={s.mapSummaryItem}>
+            <View style={[s.legendDot, { backgroundColor: statusColor[k] }]} />
+            <Text style={s.mapSummaryNum}>{counts[k]}</Text>
+            <Text style={s.mapSummaryLbl}>{k}</Text>
+          </View>
+        ))}
+      </View>
+
       <View style={s.mapToggle}>
         {['front', 'back'].map((k) => (
           <TouchableOpacity key={k} style={[s.mapToggleBtn, side === k && s.mapToggleActive]} onPress={() => { setSide(k); setPicked(null); }}>
-            <Text style={[s.mapToggleText, side === k && { color: '#FFF' }]}>{k === 'front' ? 'FRONT' : 'BACK'}</Text>
+            <Text style={[s.mapToggleText, side === k && { color: THEME.text }]}>{k === 'front' ? 'FRONT' : 'BACK'}</Text>
           </TouchableOpacity>
         ))}
       </View>
 
       <View style={s.mapStage}>
-        <Svg width={230} height={368} viewBox="0 0 200 372">
+        <Svg width={190} height={362} viewBox="20 0 160 376">
           <Defs>
-            <LinearGradient id="headg" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#2A2A40" />
-              <Stop offset="1" stopColor="#1E1E2E" />
+            <LinearGradient id="bodyg" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#2E3A52" />
+              <Stop offset="1" stopColor="#1A2232" />
             </LinearGradient>
           </Defs>
-          {/* head + neck */}
-          <Circle cx="100" cy="28" r="20" fill="url(#headg)" stroke="#2D2D44" strokeWidth="1" />
-          <Path d="M 92 46 L 108 46 L 110 60 L 90 60 Z" fill="#1E1E2E" stroke="#2D2D44" strokeWidth="1" />
-          {/* torso base so gaps between muscles aren't empty */}
-          <Path d="M 100 60 L 72 62 C 66 70 66 100 74 130 C 78 150 78 164 82 186 L 100 188 Z" fill="#171724" />
-          <Path d="M 100 60 L 128 62 C 134 70 134 100 126 130 C 122 150 122 164 118 186 L 100 188 Z" fill="#171724" />
+          <Ellipse cx="100" cy="26" rx="17" ry="21" fill="url(#bodyg)" stroke="#3B4A66" strokeWidth="1.5" />
+          <Path d="M92 44 L92 58 L108 58 L108 44 Z" fill="url(#bodyg)" />
+          {[false, true].map((m) => (
+            <G key={`sil${m}`} transform={m ? 'translate(200,0) scale(-1,1)' : undefined}>
+              <Path d={SILHOUETTE} fill="url(#bodyg)" stroke="#3B4A66" strokeWidth="1.5" strokeLinejoin="round" />
+            </G>
+          ))}
           {renderHalf(false)}
           {renderHalf(true)}
         </Svg>
@@ -416,8 +586,10 @@ export function MuscleMap({ recovery }) {
       <View style={s.mapInfo}>
         {info ? (
           <>
-            <Text style={{ color: THEME.text, fontWeight: '900', fontSize: 15 }}>{picked}</Text>
-            <Text style={{ color: parseHex(info.color), fontWeight: '800', fontSize: 13, marginTop: 2 }}>{statusLabel[info.status]}</Text>
+            <View style={s.between}>
+              <Text style={{ color: THEME.text, fontWeight: '900', fontSize: 15 }}>{picked}</Text>
+              <Text style={{ color: parseHex(info.color), fontWeight: '800', fontSize: 12 }}>{statusLabel[info.status] || info.status}</Text>
+            </View>
             <View style={[s.barTrack, { width: '100%', marginTop: 8 }]}>
               <View style={[s.barFill, { width: `${Math.round((info.progress || 0) * 100)}%`, backgroundColor: parseHex(info.color) }]} />
             </View>
@@ -450,11 +622,192 @@ export function MuscleMap({ recovery }) {
 
 const RECOVERY_ORDER = ['Chest', 'Back', 'Lower Back', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Legs', 'Core'];
 
-export function ProfileModal({ visible, onClose, profile, recovery, onThemeChange }) {
+// ---------- achievements window ----------
+function AchievementsModal({ visible, onClose, achievements }) {
+  const [cat, setCat] = useState('All');
+  const [status, setStatus] = useState('All');
+  const cats = ['All', ...Array.from(new Set(achievements.map((a) => a.cat)))];
+  const done = achievements.filter((a) => a.unlocked).length;
+  const list = achievements.filter((a) => (cat === 'All' || a.cat === cat)
+    && (status === 'All' || (status === 'Unlocked' ? a.unlocked : !a.unlocked)));
+  const chip = (label, on, onPress) => (
+    <TouchableOpacity key={label} onPress={onPress} style={[s.filterChip, on && s.filterChipOn]} activeOpacity={0.8}>
+      <Text style={[s.filterChipText, on && { color: THEME.text }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <View style={s.overlay}>
+        <View style={[s.sheet, s.sheetTall]}>
+          <View style={s.sheetHead}>
+            <View>
+              <Text style={s.sheetTitle}>Achievements</Text>
+              <Text style={s.muted}>{done} of {achievements.length} unlocked</Text>
+            </View>
+            <TouchableOpacity onPress={onClose} style={{ padding: 6 }}><Ionicons name="close" size={24} color={THEME.text} /></TouchableOpacity>
+          </View>
+          <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+            <View style={s.xpTrack}><View style={[s.xpFill, { width: `${(done / achievements.length) * 100}%` }]} /></View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12, flexGrow: 0 }}>
+              {cats.map((c) => chip(c, cat === c, () => setCat(c)))}
+            </ScrollView>
+            <View style={{ flexDirection: 'row', marginTop: 8 }}>
+              {['All', 'Unlocked', 'Locked'].map((c) => chip(c, status === c, () => setStatus(c)))}
+            </View>
+          </View>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: 10 }} showsVerticalScrollIndicator={false}>
+            {list.length === 0 ? <Text style={[s.muted, { textAlign: 'center', marginTop: 24 }]}>Nothing here yet. Keep lifting!</Text> : null}
+            {list.map((a) => {
+              const pct = Math.min(1, a.value / a.target);
+              return (
+                <View key={a.id} style={[s.achRow, a.unlocked && s.achRowOn]}>
+                  <View style={[s.achIcon, a.unlocked && { backgroundColor: THEME.accentMuted, borderColor: THEME.accent }]}>
+                    <Ionicons name={a.icon} size={22} color={a.unlocked ? THEME.accent : THEME.textMuted} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={s.between}>
+                      <Text style={[s.achRowTitle, !a.unlocked && { color: THEME.textMuted }]} numberOfLines={1}>{a.title}</Text>
+                      {a.unlocked
+                        ? <Ionicons name="checkmark-circle" size={18} color={THEME.success} />
+                        : <Text style={s.achRowCount}>{fmtNum(Math.min(a.value, a.target))}/{fmtNum(a.target)}</Text>}
+                    </View>
+                    <Text style={s.muted}>{a.desc}</Text>
+                    {!a.unlocked ? <View style={s.barTrack}><View style={[s.barFill, { width: `${pct * 100}%`, backgroundColor: THEME.accent }]} /></View> : null}
+                  </View>
+                </View>
+              );
+            })}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+// ---------- wardrobe / shop ----------
+function WardrobeModal({ visible, onClose, cat, onCatChange, balance }) {
+  const [slot, setSlot] = useState('skin');
+  const [selId, setSelId] = useState(null);
+  const items = CATALOG.filter((it) => it.slot === slot);
+  const sel = items.find((it) => it.id === selId) || items.find((it) => it.id === cat.equipped[slot]) || items[0];
+  const preview = { ...cat.equipped, [slot]: sel ? sel.id : cat.equipped[slot] };
+  const owned = sel ? isOwned(cat, sel) : false;
+  const equippedNow = sel ? cat.equipped[slot] === sel.id : false;
+  const rar = sel ? RARITY[sel.rarity] : RARITY.common;
+  const canBuy = sel && balance >= sel.price;
+  const required = slot === 'skin' || slot === 'bg';
+
+  const act = () => {
+    if (!sel) return;
+    if (!owned) {
+      if (!canBuy) return;
+      onCatChange({ ...cat, owned: [...cat.owned, keyOf(slot, sel.id)], equipped: { ...cat.equipped, [slot]: sel.id } });
+    } else if (equippedNow) {
+      if (required) return;
+      const eq = { ...cat.equipped }; delete eq[slot];
+      onCatChange({ ...cat, equipped: eq });
+    } else {
+      onCatChange({ ...cat, equipped: { ...cat.equipped, [slot]: sel.id } });
+    }
+  };
+  const label = !owned ? (canBuy ? `Buy for ${sel ? sel.price : 0}` : `Need ${sel ? sel.price - balance : 0} more coins`)
+    : equippedNow ? (required ? 'Equipped' : 'Take off') : 'Equip';
+  const disabled = (!owned && !canBuy) || (equippedNow && required);
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <View style={s.overlay}>
+        <View style={[s.sheet, s.sheetTall]}>
+          <View style={s.sheetHead}>
+            <Text style={s.sheetTitle}>Wardrobe</Text>
+            <View style={s.row}>
+              <View style={s.coinChip}><Coin size={16} /><Text style={s.coinChipText}>{balance}</Text></View>
+              <TouchableOpacity onPress={onClose} style={{ padding: 6, marginLeft: 6 }}><Ionicons name="close" size={24} color={THEME.text} /></TouchableOpacity>
+            </View>
+          </View>
+
+          <View style={s.shopPreview}>
+            <CatThumb size={150} equipped={preview} radius={18} />
+          </View>
+
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, paddingLeft: 12 }} contentContainerStyle={{ paddingRight: 12 }}>
+            {SLOTS.map((sl) => (
+              <TouchableOpacity key={sl.id} onPress={() => { setSlot(sl.id); setSelId(null); }} activeOpacity={0.8}
+                style={[s.filterChip, slot === sl.id && s.filterChipOn]}>
+                <Ionicons name={sl.icon} size={13} color={slot === sl.id ? THEME.text : THEME.textMuted} />
+                <Text style={[s.filterChipText, { marginLeft: 5 }, slot === sl.id && { color: THEME.text }]}>{sl.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={s.shopGrid} showsVerticalScrollIndicator={false}>
+            {items.map((it) => {
+              const isOwn = isOwned(cat, it);
+              const on = cat.equipped[slot] === it.id;
+              const picked = sel && sel.id === it.id;
+              const r = RARITY[it.rarity];
+              return (
+                <View key={it.id} style={s.shopCellWrap}>
+                  <TouchableOpacity activeOpacity={0.85} onPress={() => setSelId(it.id)}
+                    style={[s.shopCell, picked && { borderColor: THEME.accent }]}>
+                    <CatThumb size={86} equipped={{ ...cat.equipped, [slot]: it.id }} radius={12} />
+                    <Text style={s.shopName} numberOfLines={1}>{it.name}</Text>
+                    <View style={[s.row, { marginTop: 3 }]}>
+                      {on ? <Text style={s.shopOn}>EQUIPPED</Text>
+                        : isOwn ? <Text style={s.shopOwned}>OWNED</Text>
+                          : <><Coin size={12} /><Text style={s.shopPrice}>{it.price}</Text></>}
+                    </View>
+                    <View style={[s.rarityBar, { backgroundColor: r.color }]} />
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
+          </ScrollView>
+
+          {sel ? (
+            <View style={s.shopBar}>
+              <View style={{ flex: 1, marginRight: 10 }}>
+                <Text style={s.cardTitle} numberOfLines={1}>{sel.name}</Text>
+                <Text style={{ color: rar.color, fontSize: 11, fontWeight: '800', letterSpacing: 0.6 }}>{rar.label.toUpperCase()}</Text>
+              </View>
+              <TouchableOpacity onPress={act} disabled={disabled} activeOpacity={0.85}
+                style={[s.buyBtn, disabled && { backgroundColor: THEME.surfaceRaised }, owned && !equippedNow && { backgroundColor: THEME.success }]}>
+                <Text style={[s.buyBtnText, disabled && { color: THEME.textMuted }]}>{label}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+// ---------- profile ----------
+export function ProfileModal({ visible, onClose, profile, onThemeChange, cat, onCatChange }) {
   const [themeMsg, setThemeMsg] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [moodIdx, setMoodIdx] = useState(0);
+  const [showAch, setShowAch] = useState(false);
+  const [showShop, setShowShop] = useState(false);
   if (!profile) return null;
-  const unlocked = profile.achievements.filter((a) => a.unlocked).length;
+  const catData = cat || defaultCat();
+  const balance = Math.max(0, totalCoinsEarned(profile.level) - coinsSpent(catData));
+  const unlockedList = profile.achievements.filter((a) => a.unlocked);
+  const unlocked = unlockedList.length;
+  const nextUp = profile.achievements
+    .filter((a) => !a.unlocked)
+    .sort((a, b) => b.value / b.target - a.value / a.target)
+    .slice(0, 2);
   const pick = (key) => { onThemeChange && onThemeChange(key); setThemeMsg(''); };
+  const startEdit = () => { setDraft(catData.name); setEditing(true); };
+  const saveName = () => {
+    const n = draft.trim().slice(0, 16);
+    if (onCatChange) onCatChange({ ...catData, name: n });
+    setEditing(false);
+  };
+  const toNext = profile.nextTier ? profile.nextTier.days - profile.currentStreak : 0;
+
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={s.overlay}>
@@ -463,7 +816,46 @@ export function ProfileModal({ visible, onClose, profile, recovery, onThemeChang
             <Text style={s.sheetTitle}>Profile</Text>
             <TouchableOpacity onPress={onClose} style={{ padding: 6 }}><Ionicons name="close" size={24} color={THEME.text} /></TouchableOpacity>
           </View>
-          <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4 }} showsVerticalScrollIndicator={false}>
+          <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 12 }} showsVerticalScrollIndicator={false}>
+            {/* Kat */}
+            <View style={[s.card, { alignItems: 'center' }]}>
+              <View style={[s.between, { width: '100%' }]}>
+                <View style={[s.coinChip, { alignSelf: 'flex-start' }]}><Coin size={16} /><Text style={s.coinChipText}>{balance}</Text></View>
+                <Text style={s.muted}>+{coinsForLevel(profile.level + 1)} coins at LV {profile.level + 1}</Text>
+              </View>
+              <View style={{ marginTop: 12 }}>
+                <CatView size={196} equipped={catData.equipped} mood={MOODS[moodIdx]} onPress={() => setMoodIdx((moodIdx + 1) % MOODS.length)} />
+              </View>
+              {editing ? (
+                <View style={[s.row, { marginTop: 12 }]}>
+                  <TextInput
+                    value={draft}
+                    onChangeText={setDraft}
+                    autoFocus
+                    maxLength={16}
+                    placeholder="Name your Kat"
+                    placeholderTextColor={THEME.textMuted}
+                    onSubmitEditing={saveName}
+                    onBlur={saveName}
+                    returnKeyType="done"
+                    style={s.nameInput}
+                  />
+                  <TouchableOpacity onPress={saveName} style={s.nameSave}><Ionicons name="checkmark" size={20} color="#FFF" /></TouchableOpacity>
+                </View>
+              ) : (
+                <TouchableOpacity onPress={startEdit} activeOpacity={0.8} style={[s.row, { marginTop: 12 }]} accessibilityLabel="Rename your Kat">
+                  <Text style={[s.catName, !catData.name && { color: THEME.textMuted }]}>{catData.name || 'Ur Kat ....'}</Text>
+                  <Ionicons name="pencil" size={14} color={THEME.textMuted} style={{ marginLeft: 8 }} />
+                </TouchableOpacity>
+              )}
+              <Text style={[s.muted, { marginTop: 4 }]}>Tap your Kat to change its mood</Text>
+              <TouchableOpacity style={s.wardrobeBtn} onPress={() => setShowShop(true)} activeOpacity={0.85}>
+                <Ionicons name="shirt" size={16} color="#FFF" />
+                <Text style={s.btnText}>  Wardrobe & Shop</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Level */}
             <View style={s.card}>
               <View style={s.hero}>
                 <View style={s.levelBadge}>
@@ -488,12 +880,37 @@ export function ProfileModal({ visible, onClose, profile, recovery, onThemeChang
               </Text>
             </View>
 
+            {/* Streak multiplier */}
             <View style={s.card}>
-              <Text style={s.cardTitle}>Muscle Map</Text>
-              <Text style={s.muted}>Live recovery status of every muscle group</Text>
-              <MuscleMap recovery={recovery} />
+              <View style={s.between}>
+                <View>
+                  <Text style={s.cardTitle}>Streak Bonus</Text>
+                  <Text style={s.muted}>{profile.currentStreak}-day gym streak</Text>
+                </View>
+                <View style={[s.multBig, profile.multiplier > 1 && { borderColor: '#FF9A3D', backgroundColor: withAlpha('#FF9A3D', 0.12) }]}>
+                  <Ionicons name="flame" size={16} color={profile.multiplier > 1 ? '#FF9A3D' : THEME.textMuted} />
+                  <Text style={[s.multBigText, profile.multiplier > 1 && { color: '#FF9A3D' }]}>{fmtMult(profile.multiplier)} XP</Text>
+                </View>
+              </View>
+              <View style={s.tierRow}>
+                {STREAK_TIERS.map((t) => {
+                  const on = profile.currentStreak >= t.days;
+                  return (
+                    <View key={t.days} style={[s.tierCell, on && { borderColor: '#FF9A3D', backgroundColor: withAlpha('#FF9A3D', 0.12) }]}>
+                      <Text style={[s.tierDays, on && { color: THEME.text }]}>{t.days}d</Text>
+                      <Text style={[s.tierMult, on && { color: '#FF9A3D' }]}>{fmtMult(t.mult)}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+              <Text style={[s.muted, { marginTop: 10 }]}>
+                {profile.nextTier
+                  ? `${toNext} more day${toNext === 1 ? '' : 's'} in a row for ${fmtMult(profile.nextTier.mult)} XP. Miss a day and it resets.`
+                  : 'Max streak bonus reached. Legendary.'}
+              </Text>
             </View>
 
+            {/* Ranks */}
             <View style={s.card}>
               <View style={s.between}>
                 <Text style={s.cardTitle}>Strength Ranks</Text>
@@ -526,22 +943,33 @@ export function ProfileModal({ visible, onClose, profile, recovery, onThemeChang
               })}
             </View>
 
+            {/* Achievements summary */}
             <View style={s.card}>
               <View style={s.between}>
                 <Text style={s.cardTitle}>Achievements</Text>
                 <Text style={s.muted}>{unlocked}/{profile.achievements.length} unlocked</Text>
               </View>
-              <View style={s.achGrid}>
-                {profile.achievements.map((a) => (
-                  <View key={a.id} style={s.achCell}>
-                    <View style={[s.achBox, a.unlocked && s.achBoxOn]}>
-                      <Ionicons name={a.icon} size={26} color={a.unlocked ? THEME.accent : THEME.textMuted} style={{ opacity: a.unlocked ? 1 : 0.45 }} />
-                      <Text style={[s.achTitle, !a.unlocked && { color: THEME.textMuted }]}>{a.title}</Text>
-                      <Text style={s.achDesc}>{a.unlocked ? a.desc : `${fmtNum(Math.min(a.value, a.target))}/${fmtNum(a.target)}`}</Text>
-                    </View>
-                  </View>
+              <View style={[s.xpTrack, { marginTop: 10 }]}><View style={[s.xpFill, { width: `${(unlocked / profile.achievements.length) * 100}%` }]} /></View>
+              <View style={[s.row, { marginTop: 12, flexWrap: 'wrap' }]}>
+                {unlockedList.slice(-6).map((a) => (
+                  <View key={a.id} style={s.achMini}><Ionicons name={a.icon} size={18} color={THEME.accent} /></View>
                 ))}
+                {unlocked === 0 ? <Text style={s.muted}>Nothing unlocked yet. Log a workout to start!</Text> : null}
               </View>
+              {nextUp.map((a) => (
+                <View key={a.id} style={{ marginTop: 12 }}>
+                  <View style={s.between}>
+                    <Text style={s.rankName}>{a.title}</Text>
+                    <Text style={s.achRowCount}>{fmtNum(Math.min(a.value, a.target))}/{fmtNum(a.target)}</Text>
+                  </View>
+                  <Text style={s.muted}>{a.desc}</Text>
+                  <View style={s.barTrack}><View style={[s.barFill, { width: `${Math.min(1, a.value / a.target) * 100}%`, backgroundColor: THEME.accent }]} /></View>
+                </View>
+              ))}
+              <TouchableOpacity style={s.viewAllBtn} onPress={() => setShowAch(true)} activeOpacity={0.85}>
+                <Text style={s.viewAllText}>View all achievements</Text>
+                <Ionicons name="chevron-forward" size={16} color={THEME.text} />
+              </TouchableOpacity>
             </View>
 
             <View style={s.card}>
@@ -566,6 +994,8 @@ export function ProfileModal({ visible, onClose, profile, recovery, onThemeChang
           </ScrollView>
         </View>
       </View>
+      <AchievementsModal visible={showAch} onClose={() => setShowAch(false)} achievements={profile.achievements} />
+      <WardrobeModal visible={showShop} onClose={() => setShowShop(false)} cat={catData} onCatChange={(c) => onCatChange && onCatChange(c)} balance={balance} />
     </Modal>
   );
 }
@@ -639,8 +1069,8 @@ const exportCardImage = async (d, xpLine, levelLine) => {
 export function WorkoutCompleteModal({ data, onClose }) {
   const [busy, setBusy] = useState(false);
   if (!data) return null;
-  const { summary, xpGained, leveledUp, level, title } = data;
-  const xpLine = `+${xpGained} XP`;
+  const { summary, xpGained, leveledUp, level, title, multiplier, coinsGained } = data;
+  const xpLine = `+${xpGained} XP${multiplier > 1 ? ` (x${multiplier} streak)` : ''}`;
   const levelLine = leveledUp ? `LEVEL UP! Now level ${level} · ${title}` : `Level ${level} · ${title}`;
   const doShare = async () => {
     setBusy(true);
@@ -674,6 +1104,12 @@ export function WorkoutCompleteModal({ data, onClose }) {
             <View style={s.shareDivider} />
             <Text style={{ color: THEME.accent, fontSize: 26, fontWeight: '900' }}>{xpLine}</Text>
             <Text style={{ color: leveledUp ? THEME.success : THEME.textMuted, fontWeight: '800', marginTop: 4 }}>{levelLine}</Text>
+            {coinsGained > 0 ? (
+              <View style={[s.row, { marginTop: 8 }]}>
+                <Coin size={16} />
+                <Text style={{ color: '#FBBF24', fontWeight: '900', marginLeft: 6, ...TABULAR_NUMS }}>+{coinsGained} coins for your Kat</Text>
+              </View>
+            ) : null}
           </View>
           <View style={{ flexDirection: 'row', marginTop: 14 }}>
             <TouchableOpacity style={[s.btn, { backgroundColor: THEME.surfaceLight, marginRight: 10 }]} onPress={onClose}>

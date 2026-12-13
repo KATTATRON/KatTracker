@@ -19,7 +19,8 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME, withAlpha, applyTheme, FONT_DISPLAY, FONT_MONO, TABULAR_NUMS } from './theme';
-import { computeProfile, rebuildProfileStyles, LevelPill, ProfileModal, WorkoutCompleteModal, buildSessionSummary } from './Profile';
+import { computeProfile, rebuildProfileStyles, LevelPill, StreakBadge, MuscleMap, ProfileModal, WorkoutCompleteModal, buildSessionSummary, streakMultiplier } from './Profile';
+import { defaultCat, sanitizeCat, coinsForLevel } from './Cat';
 
 // Prefer Expo/community safe-area insets — RN SafeAreaView often draws a white top hairline on iOS
 let useSafeAreaInsets = () => ({
@@ -363,7 +364,8 @@ const STORAGE_KEYS = {
   PROTEIN_GOAL: '@kat_tracker_protein_goal_v1',
   PROTEIN_LOG: '@kat_tracker_protein_log_v1',
   MONTHLY_PHOTOS: '@kat_tracker_monthly_photos_v1',
-  PHOTO_PROMPT_MONTH: '@kat_tracker_photo_prompt_month_v1'
+  PHOTO_PROMPT_MONTH: '@kat_tracker_photo_prompt_month_v1',
+  CAT: '@kat_tracker_cat_v1'
 };
 
 // In-progress (unsaved) workout draft. Written on every change so a reload,
@@ -1390,6 +1392,7 @@ export default function App() {
   const [photoPicking, setPhotoPicking] = useState(false);
   const [prBanner, setPrBanner] = useState(null);
   const [profileVisible, setProfileVisible] = useState(false);
+  const [cat, setCat] = useState(defaultCat());
   const [, setThemeVersion] = useState(0);
   const [logLimit, setLogLimit] = useState(25);
   const [completeData, setCompleteData] = useState(null);
@@ -1487,6 +1490,7 @@ export default function App() {
         storedProteinLog,
         storedMonthlyPhotos,
         storedPhotoPromptMonth,
+        storedCat,
         draft
       ] = await Promise.all([
         AsyncStorage.getItem(STORAGE_KEYS.ROUTINES),
@@ -1504,6 +1508,7 @@ export default function App() {
         AsyncStorage.getItem(STORAGE_KEYS.PROTEIN_LOG),
         AsyncStorage.getItem(STORAGE_KEYS.MONTHLY_PHOTOS),
         AsyncStorage.getItem(STORAGE_KEYS.PHOTO_PROMPT_MONTH),
+        AsyncStorage.getItem(STORAGE_KEYS.CAT),
         readActiveWorkoutDraft()
       ]);
 
@@ -1557,6 +1562,7 @@ export default function App() {
       }
       if (storedMonthlyPhotos) setMonthlyPhotos(JSON.parse(storedMonthlyPhotos));
       if (storedPhotoPromptMonth) setPhotoPromptMonth(JSON.parse(storedPhotoPromptMonth));
+      if (storedCat) setCat(sanitizeCat(JSON.parse(storedCat)));
 
       if (draft) {
         // Tell the routine-init effect this routine's logs are already populated
@@ -1684,9 +1690,18 @@ export default function App() {
   }, [weightLog]);
 
   const profile = useMemo(
-    () => computeProfile(history, { sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight }),
-    [history, sleepLog, weightLog, proteinLog, latestBodyWeight]
+    () => computeProfile(history, {
+      sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight,
+      catNamed: !!cat.name, catItems: cat.owned.length
+    }),
+    [history, sleepLog, weightLog, proteinLog, latestBodyWeight, cat]
   );
+
+  const handleCatChange = (next) => {
+    const clean = sanitizeCat(next);
+    setCat(clean);
+    saveData(STORAGE_KEYS.CAT, clean);
+  };
 
   const weeklySetsMatrix = useMemo(() => {
     const weekStart = getWeekStartDate();
@@ -2282,13 +2297,17 @@ export default function App() {
 
     if (!isEditingSavedWorkout) {
       const before = profile;
-      const after = computeProfile(updatedHistory, { sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight });
+      const after = computeProfile(updatedHistory, { sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight, catNamed: !!cat.name, catItems: cat.owned.length });
+      let coinsGained = 0;
+      for (let lv = before.level + 1; lv <= after.level; lv += 1) coinsGained += coinsForLevel(lv);
       setCompleteData({
         summary: buildSessionSummary(newSession, targetDate, prCount),
         xpGained: Math.max(0, after.xp - before.xp),
         leveledUp: after.level > before.level,
         level: after.level,
-        title: after.title
+        title: after.title,
+        multiplier: streakMultiplier(after.currentStreak),
+        coinsGained
       });
     }
 
@@ -3292,6 +3311,7 @@ export default function App() {
           </View>
           <Text style={styles.headerTitle}>KatTracker</Text>
           <LevelPill profile={profile} onPress={() => { haptic(8); setProfileVisible(true); }} />
+          <StreakBadge profile={profile} onPress={() => { haptic(8); setProfileVisible(true); }} />
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={styles.headerSubtitle}>{todayStr}</Text>
@@ -3530,6 +3550,12 @@ export default function App() {
                       </TouchableOpacity>
                     ) : null}
                   </View>
+                </View>
+
+                <View style={styles.recoveryPanelCard}>
+                  <Text style={styles.recoveryPanelTitle}>Body Map</Text>
+                  <Text style={[styles.recoveryDetailsLink, { color: THEME.textMuted, marginBottom: 12 }]}>Live recovery status of every muscle group</Text>
+                  <MuscleMap recovery={recoveryMatrix} />
                 </View>
 
                 <View style={styles.recoveryPanelCard}>
@@ -5483,7 +5509,7 @@ export default function App() {
         </View>
       </Modal>
 
-      <ProfileModal onThemeChange={handleThemeChange} visible={profileVisible} onClose={() => setProfileVisible(false)} profile={profile} recovery={recoveryMatrix} />
+      <ProfileModal onThemeChange={handleThemeChange} visible={profileVisible} onClose={() => setProfileVisible(false)} profile={profile} cat={cat} onCatChange={handleCatChange} />
       <WorkoutCompleteModal data={completeData} onClose={() => setCompleteData(null)} />
 
       <Modal visible={weeklyReportVisible} animationType="slide" transparent>
