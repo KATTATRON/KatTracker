@@ -529,6 +529,31 @@ const generateHeatmapDates = () => {
   return weeks;
 };
 
+const HEATMAP_MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const HEATMAP_DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+const formatShortDateHeader = (dateStr) => {
+  if (!dateStr || typeof dateStr !== 'string') return '';
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return dateStr;
+  const d = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
+  return `${HEATMAP_DAY_NAMES[d.getDay()]}, ${HEATMAP_MONTH_NAMES[d.getMonth()]} ${d.getDate()}`;
+};
+
+const getSessionWorkingSetsAndVolume = (session) => {
+  let sets = 0;
+  let volume = 0;
+  (session?.exercises || []).forEach((ex) => {
+    getWorkingPerformedSets(ex.sets).forEach((s) => {
+      sets += 1;
+      const w = parseFloat(s.weight) || 0;
+      const r = parseInt(s.reps, 10) || 0;
+      volume += w * r;
+    });
+  });
+  return { sets, volume: Math.round(volume) };
+};
+
 const getGymDayStreak = (historyObj = {}) => {
   const hasWorkout = (dateStr) =>
     getSessionsForDate(historyObj, dateStr).some(sessionHasPerformedWork);
@@ -1313,6 +1338,7 @@ export default function App() {
   const [newPrExName, setNewPrExName] = useState('');
   const [newPrWeight, setNewPrWeight] = useState('');
   const [showPrSuggestions, setShowPrSuggestions] = useState(false);
+  const [prSearchQuery, setPrSearchQuery] = useState('');
 
   const [routineModalVisible, setRoutineModalVisible] = useState(false);
   const [editingRoutineId, setEditingRoutineId] = useState(null);
@@ -3992,7 +4018,7 @@ export default function App() {
             <View style={styles.rowBetween}>
               <Text style={styles.viewTitle}>History</Text>
               <Text style={styles.sectionMetaBadge}>
-                {Object.keys(history).length} {Object.keys(history).length === 1 ? 'DAY' : 'DAYS'} LOGGED
+                {Object.keys(history).length} {Object.keys(history).length === 1 ? 'DAY' : 'DAYS'}
               </Text>
             </View>
 
@@ -4012,7 +4038,7 @@ export default function App() {
               >
                 <Ionicons name="trophy" size={15} color={historyPane === 'prs' ? THEME.accent : THEME.textMuted} />
                 <Text style={[styles.historyPaneBtnText, historyPane === 'prs' && styles.historyPaneBtnTextActive]}>
-                  PRs
+                  PRs {prs.length > 0 ? `(${prs.length})` : ''}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -4020,112 +4046,201 @@ export default function App() {
             {historyPane === 'log' ? (
               <>
                 {(() => {
-                  const heatmapWeeks = generateHeatmapDates();
-                  const loggedInWindow = heatmapWeeks.reduce(
-                    (acc, wk) => acc + wk.filter((d) => getSessionsForDate(history, d).some(sessionHasPerformedWork)).length,
+                  const totalSessionsCount = Object.keys(history).reduce(
+                    (sum, d) => sum + getSessionsForDate(history, d).filter(sessionHasPerformedWork).length,
                     0
                   );
+                  const heatmapWeeks = generateHeatmapDates();
+                  let loggedInWindow = 0;
+                  let totalSetsInWindow = 0;
+                  heatmapWeeks.forEach((wk) => {
+                    wk.forEach((d) => {
+                      const ds = getSessionsForDate(history, d).filter(sessionHasPerformedWork);
+                      if (ds.length > 0) {
+                        loggedInWindow += 1;
+                        ds.forEach((s) => {
+                          totalSetsInWindow += getSessionWorkingSetsAndVolume(s).sets;
+                        });
+                      }
+                    });
+                  });
+
+                  const monthLabels = heatmapWeeks.map((wk, idx) => {
+                    const hasFirstOfMonth = wk.find((d) => d.endsWith('-01'));
+                    if (hasFirstOfMonth) {
+                      const m = parseInt(hasFirstOfMonth.split('-')[1], 10) - 1;
+                      return HEATMAP_MONTH_NAMES[m];
+                    }
+                    if (idx === 0) {
+                      const nextHasFirst = heatmapWeeks[1]?.some((d) => d.endsWith('-01'));
+                      if (!nextHasFirst) {
+                        const m = parseInt(wk[0].split('-')[1], 10) - 1;
+                        return HEATMAP_MONTH_NAMES[m];
+                      }
+                    }
+                    return '';
+                  });
+
                   const inspectedDate = hoveredHeatmapDate || todayStr;
                   const inspectedSessions = getSessionsForDate(history, inspectedDate).filter(sessionHasPerformedWork);
                   const inspectedLatest = inspectedSessions[inspectedSessions.length - 1];
+                  const inspectedStats = inspectedSessions.reduce(
+                    (acc, s) => {
+                      const m = getSessionWorkingSetsAndVolume(s);
+                      return { sets: acc.sets + m.sets, volume: acc.volume + m.volume };
+                    },
+                    { sets: 0, volume: 0 }
+                  );
+
                   return (
-                    <View style={styles.card}>
-                      <View style={styles.rowBetween}>
-                        <View>
-                          <Text style={styles.cardTitle}>Activity Heatmap</Text>
-                          <Text style={styles.cardMutedText}>Last 15 weeks · Tap or hover any cell</Text>
+                    <>
+                      <View style={styles.historyKpiRow}>
+                        <View style={styles.historyKpiCard}>
+                          <Text style={styles.historyKpiVal}>{totalSessionsCount}</Text>
+                          <Text style={styles.historyKpiLabel}>SESSIONS</Text>
                         </View>
-                        <View style={styles.heatmapCountBadge}>
-                          <Text style={styles.heatmapCountText}>{loggedInWindow} active</Text>
+                        <View style={styles.historyKpiCard}>
+                          <Text style={styles.historyKpiVal}>{gymStreak}d</Text>
+                          <Text style={styles.historyKpiLabel}>STREAK</Text>
+                        </View>
+                        <View style={[styles.historyKpiCard, { marginRight: 0 }]}>
+                          <Text style={styles.historyKpiVal}>{daysThisWeek}/{weeklyGoal}</Text>
+                          <Text style={styles.historyKpiLabel}>THIS WEEK</Text>
                         </View>
                       </View>
 
-                      <View style={styles.heatmapGridWrap}>
-                        <View style={styles.heatmapDayAxis}>
-                          <Text style={styles.heatmapDayAxisText}>M</Text>
-                          <Text style={styles.heatmapDayAxisText} />
-                          <Text style={styles.heatmapDayAxisText}>W</Text>
-                          <Text style={styles.heatmapDayAxisText} />
-                          <Text style={styles.heatmapDayAxisText}>F</Text>
-                          <Text style={styles.heatmapDayAxisText} />
-                          <Text style={styles.heatmapDayAxisText} />
-                        </View>
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row' }}>
-                            {heatmapWeeks.map((week, wIdx) => (
-                              <View key={wIdx} style={{ marginRight: 5 }}>
-                                {week.map((dateStr) => {
-                                  const daySessions = getSessionsForDate(history, dateStr).filter(sessionHasPerformedWork);
-                                  const latestSession = daySessions[daySessions.length - 1];
-                                  const isLogged = daySessions.length > 0;
-                                  const isToday = dateStr === todayStr;
-                                  const isInspected = inspectedDate === dateStr;
-                                  const cellColor = isLogged ? (latestSession?.color || THEME.success) : THEME.surfaceLight;
-                                  const webHoverProps = Platform.OS === 'web'
-                                    ? { onMouseEnter: () => setHoveredHeatmapDate(dateStr) }
-                                    : {};
-                                  return (
-                                    <TouchableOpacity
-                                      key={dateStr}
-                                      {...webHoverProps}
-                                      style={[
-                                        styles.heatmapCell,
-                                        { backgroundColor: cellColor },
-                                        !isLogged && styles.heatmapCellEmpty,
-                                        isToday && styles.heatmapCellToday,
-                                        isInspected && styles.heatmapCellSelected,
-                                      ]}
-                                      onPress={() => {
-                                        setHoveredHeatmapDate(dateStr);
-                                        if (isLogged) openHistoryDay(dateStr);
-                                      }}
-                                    />
-                                  );
-                                })}
-                              </View>
-                            ))}
+                      <View style={styles.card}>
+                        <View style={styles.rowBetween}>
+                          <View>
+                            <Text style={styles.cardTitle}>Training Heatmap</Text>
+                            <Text style={styles.cardMutedText}>
+                              15 weeks · {loggedInWindow} days · {totalSetsInWindow} sets
+                            </Text>
                           </View>
-                        </ScrollView>
-                      </View>
-
-                      <View style={styles.heatmapInspector}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.heatmapInspectorDate}>{inspectedDate}</Text>
-                          <Text style={styles.heatmapInspectorDetail}>
-                            {inspectedLatest
-                              ? `${inspectedLatest.routineName} · ${(inspectedLatest.exercises || []).length} exercises${formatWorkoutDurationLabel(inspectedLatest.durationSeconds) ? ` · ${formatWorkoutDurationLabel(inspectedLatest.durationSeconds)}` : ''}`
-                              : 'Rest day · No session logged'}
-                          </Text>
+                          <View style={styles.heatmapCountBadge}>
+                            <Text style={styles.heatmapCountText}>{loggedInWindow} / 105d</Text>
+                          </View>
                         </View>
-                        {inspectedLatest ? (
-                          <TouchableOpacity style={styles.heatmapInspectorBtn} onPress={() => openHistoryDay(inspectedDate)}>
-                            <Text style={styles.heatmapInspectorBtnText}>Inspect</Text>
-                          </TouchableOpacity>
-                        ) : null}
-                      </View>
 
-                      <View style={styles.heatmapLegendRow}>
-                        <View style={styles.heatmapLegendItem}>
+                        <View style={styles.heatmapGridWrap}>
+                          <View style={styles.heatmapDayAxis}>
+                            <Text style={styles.heatmapMonthSpacer} />
+                            <Text style={styles.heatmapDayAxisText}>M</Text>
+                            <Text style={styles.heatmapDayAxisText} />
+                            <Text style={styles.heatmapDayAxisText}>W</Text>
+                            <Text style={styles.heatmapDayAxisText} />
+                            <Text style={styles.heatmapDayAxisText}>F</Text>
+                            <Text style={styles.heatmapDayAxisText} />
+                            <Text style={styles.heatmapDayAxisText} />
+                          </View>
+                          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }}>
+                            <View>
+                              <View style={{ position: 'relative', height: 16, marginBottom: 4 }}>
+                                {monthLabels.map((lbl, idx) =>
+                                  lbl ? (
+                                    <Text key={idx} style={[styles.heatmapMonthText, { left: idx * 19 }]}>
+                                      {lbl}
+                                    </Text>
+                                  ) : null
+                                )}
+                              </View>
+                              <View style={{ flexDirection: 'row' }}>
+                                {heatmapWeeks.map((week, wIdx) => (
+                                  <View key={wIdx} style={{ marginRight: 5 }}>
+                                    {week.map((dateStr) => {
+                                      const isFuture = dateStr > todayStr;
+                                      const daySessions = isFuture
+                                        ? []
+                                        : getSessionsForDate(history, dateStr).filter(sessionHasPerformedWork);
+                                      const isLogged = daySessions.length > 0;
+                                      const daySets = daySessions.reduce(
+                                        (sum, s) => sum + getSessionWorkingSetsAndVolume(s).sets,
+                                        0
+                                      );
+                                      const isToday = dateStr === todayStr;
+                                      const isInspected = inspectedDate === dateStr;
+
+                                      let cellColor = THEME.surfaceLight;
+                                      if (isLogged) {
+                                        if (daySets >= 17 || daySessions.length > 1) {
+                                          cellColor = THEME.accent;
+                                        } else if (daySets >= 9) {
+                                          cellColor = withAlpha(THEME.accent, 0.68);
+                                        } else {
+                                          cellColor = withAlpha(THEME.accent, 0.36);
+                                        }
+                                      }
+
+                                      const webHoverProps = Platform.OS === 'web'
+                                        ? { onMouseEnter: () => !isFuture && setHoveredHeatmapDate(dateStr) }
+                                        : {};
+                                      return (
+                                        <TouchableOpacity
+                                          key={dateStr}
+                                          disabled={isFuture}
+                                          {...webHoverProps}
+                                          style={[
+                                            styles.heatmapCell,
+                                            { backgroundColor: cellColor },
+                                            !isLogged && !isFuture && styles.heatmapCellEmpty,
+                                            isFuture && styles.heatmapCellFuture,
+                                            isToday && styles.heatmapCellToday,
+                                            isInspected && !isFuture && styles.heatmapCellSelected,
+                                          ]}
+                                          onPress={() => {
+                                            if (isFuture) return;
+                                            setHoveredHeatmapDate(dateStr);
+                                            if (isLogged) openHistoryDay(dateStr);
+                                          }}
+                                        />
+                                      );
+                                    })}
+                                  </View>
+                                ))}
+                              </View>
+                            </View>
+                          </ScrollView>
+                        </View>
+
+                        <View style={styles.heatmapInspector}>
+                          <View style={{ flex: 1 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                              <Text style={styles.heatmapInspectorDate}>{formatShortDateHeader(inspectedDate)}</Text>
+                              <Text style={styles.heatmapInspectorIso}>{inspectedDate}</Text>
+                            </View>
+                            <Text style={styles.heatmapInspectorDetail}>
+                              {inspectedLatest
+                                ? `${inspectedLatest.routineName}${inspectedSessions.length > 1 ? ` (+${inspectedSessions.length - 1})` : ''} · ${inspectedStats.sets} sets · ${inspectedStats.volume.toLocaleString()} kg${formatWorkoutDurationLabel(inspectedLatest.durationSeconds) ? ` · ${formatWorkoutDurationLabel(inspectedLatest.durationSeconds)}` : ''}`
+                                : 'Rest day · No workout logged'}
+                            </Text>
+                          </View>
+                          {inspectedLatest ? (
+                            <TouchableOpacity style={styles.heatmapInspectorBtn} onPress={() => openHistoryDay(inspectedDate)}>
+                              <Text style={styles.heatmapInspectorBtnText}>Open</Text>
+                            </TouchableOpacity>
+                          ) : null}
+                        </View>
+
+                        <View style={styles.heatmapLegendRow}>
+                          <Text style={[styles.heatmapLegendText, { marginRight: 6 }]}>Less</Text>
                           <View style={[styles.heatmapLegendSwatch, { backgroundColor: THEME.surfaceLight, borderColor: THEME.border, borderWidth: 1 }]} />
-                          <Text style={styles.heatmapLegendText}>Rest</Text>
-                        </View>
-                        <View style={styles.heatmapLegendItem}>
+                          <View style={[styles.heatmapLegendSwatch, { backgroundColor: withAlpha(THEME.accent, 0.36) }]} />
+                          <View style={[styles.heatmapLegendSwatch, { backgroundColor: withAlpha(THEME.accent, 0.68) }]} />
                           <View style={[styles.heatmapLegendSwatch, { backgroundColor: THEME.accent }]} />
-                          <Text style={styles.heatmapLegendText}>Logged</Text>
-                        </View>
-                        <View style={styles.heatmapLegendItem}>
-                          <View style={[styles.heatmapLegendSwatch, { backgroundColor: THEME.surfaceLight, borderColor: THEME.accent, borderWidth: 1.5 }]} />
+                          <Text style={[styles.heatmapLegendText, { marginLeft: 4 }]}>More</Text>
+                          <View style={styles.heatmapLegendDivider} />
+                          <View style={[styles.heatmapLegendSwatch, { backgroundColor: THEME.surfaceLight, borderColor: THEME.accent, borderWidth: 1.5, marginLeft: 0 }]} />
                           <Text style={styles.heatmapLegendText}>Today</Text>
                         </View>
                       </View>
-                    </View>
+                    </>
                   );
                 })()}
 
-                <View style={[styles.rowBetween, { marginTop: 16, marginBottom: 10 }]}>
+                <View style={[styles.rowBetween, { marginTop: 14, marginBottom: 10 }]}>
                   <Text style={styles.cardTitle}>Workout Log</Text>
                   {Object.keys(history).length > 0 ? (
-                    <Text style={styles.cardMutedText}>Tap any session to inspect</Text>
+                    <Text style={styles.cardMutedText}>Tap card for details</Text>
                   ) : null}
                 </View>
 
@@ -4136,15 +4251,8 @@ export default function App() {
                     </View>
                     <Text style={styles.emptyStateTitle}>No workouts logged yet</Text>
                     <Text style={styles.emptyStateDesc}>
-                      Complete a scheduled routine or run a spontaneous session. Every logged lift builds your heatmap and recovery telemetry.
+                      Log your first workout to populate the intensity heatmap, track weekly sets, and unlock session history.
                     </Text>
-                    <View style={styles.emptyPreviewBox}>
-                      <View style={styles.rowBetween}>
-                        <Text style={styles.emptyPreviewDate}>SAMPLE · YYYY-MM-DD</Text>
-                        <Text style={styles.emptyPreviewTag}>Upper Strength</Text>
-                      </View>
-                      <Text style={styles.emptyPreviewMeta}>5 Exercises · 52 min · 18 working sets</Text>
-                    </View>
                     <View style={styles.emptyActionRow}>
                       <TouchableOpacity
                         style={[styles.emptyActionBtn, styles.emptyActionBtnPrimary]}
@@ -4170,46 +4278,65 @@ export default function App() {
                 ) : (
                   Object.keys(history).sort((a, b) => (a < b ? 1 : -1)).slice(0, logLimit).flatMap(dateKey => {
                     const daySessions = getSessionsForDate(history, dateKey);
-                    return daySessions.map((item, sessionIdx) => (
-                      <View
-                        key={`${dateKey}-${sessionIdx}`}
-                        style={[styles.card, { borderLeftWidth: 3, borderLeftColor: item.color || THEME.accent }]}
-                      >
-                        <TouchableOpacity onPress={() => openHistoryDay(dateKey)} activeOpacity={0.8}>
+                    return daySessions.map((item, sessionIdx) => {
+                      const { sets, volume } = getSessionWorkingSetsAndVolume(item);
+                      const durLabel = formatWorkoutDurationLabel(item.durationSeconds);
+                      const exCount = item.exercises ? item.exercises.length : 0;
+                      const accentColor = item.color || THEME.accent;
+                      return (
+                        <TouchableOpacity
+                          key={`${dateKey}-${sessionIdx}`}
+                          activeOpacity={0.82}
+                          onPress={() => openHistoryDay(dateKey)}
+                          style={[styles.logCard, { borderLeftColor: accentColor }]}
+                        >
                           <View style={styles.rowBetween}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
-                              <Text style={styles.historyDateText}>{dateKey}</Text>
-                              {!!(item.note && String(item.note).trim()) && (
-                                <Ionicons
-                                  name="document-text"
-                                  size={14}
-                                  color={THEME.accent}
-                                  style={{ marginLeft: 8 }}
-                                />
-                              )}
+                              <Text style={styles.logCardDate}>{formatShortDateHeader(dateKey)}</Text>
+                              <Text style={styles.logCardIso}>{dateKey}</Text>
                             </View>
-                            <View style={[styles.badge, { backgroundColor: withAlpha(item.color || THEME.accent, 0.14) }]}>
-                              <Text style={{ color: item.color || THEME.accent, fontWeight: '700', fontSize: 12 }}>
-                                {daySessions.length > 1 ? `${item.routineName} (${sessionIdx + 1}/${daySessions.length})` : item.routineName}
-                              </Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                              <View style={[styles.badge, { backgroundColor: withAlpha(accentColor, 0.14), marginRight: 8 }]}>
+                                <Text style={{ color: accentColor, fontWeight: '700', fontSize: 11 }}>
+                                  {daySessions.length > 1 ? `${item.routineName} (${sessionIdx + 1}/${daySessions.length})` : item.routineName}
+                                </Text>
+                              </View>
+                              <TouchableOpacity
+                                style={styles.logEditIconBtn}
+                                onPress={() => handleEditSavedWorkout(dateKey, sessionIdx)}
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                              >
+                                <Ionicons name="pencil-outline" size={14} color={THEME.textMuted} />
+                              </TouchableOpacity>
                             </View>
                           </View>
-                          <Text style={styles.historyMetaText}>
-                            {item.exercises ? item.exercises.length : 0} Exercises
-                            {formatWorkoutDurationLabel(item.durationSeconds)
-                              ? ` · ${formatWorkoutDurationLabel(item.durationSeconds)}`
-                              : ''}
-                          </Text>
+
+                          <View style={styles.logStatChipRow}>
+                            <View style={styles.logStatChip}>
+                              <Text style={styles.logStatChipText}>{exCount} ex</Text>
+                            </View>
+                            <View style={styles.logStatChip}>
+                              <Text style={styles.logStatChipText}>{sets} sets</Text>
+                            </View>
+                            <View style={styles.logStatChip}>
+                              <Text style={styles.logStatChipText}>{volume.toLocaleString()} kg</Text>
+                            </View>
+                            {durLabel ? (
+                              <View style={styles.logStatChip}>
+                                <Ionicons name="time-outline" size={11} color={THEME.textMuted} style={{ marginRight: 3 }} />
+                                <Text style={styles.logStatChipText}>{durLabel}</Text>
+                              </View>
+                            ) : null}
+                          </View>
+
+                          {!!(item.note && String(item.note).trim()) && (
+                            <Text style={styles.logNoteSnippet} numberOfLines={1}>
+                              “{String(item.note).trim()}”
+                            </Text>
+                          )}
                         </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() => handleEditSavedWorkout(dateKey, sessionIdx)}
-                          style={styles.historyEditBtn}
-                        >
-                          <Ionicons name="pencil" size={13} color={THEME.accent} style={{ marginRight: 5 }} />
-                          <Text style={{ color: THEME.accent, fontSize: 12, fontWeight: '700' }}>Edit Workout</Text>
-                        </TouchableOpacity>
-                      </View>
-                    ));
+                      );
+                    });
                   })
                 )}
                 {Object.keys(history).length > logLimit ? (
@@ -4225,60 +4352,150 @@ export default function App() {
               </>
             ) : (
               <>
-                <View style={[styles.rowBetween, { marginBottom: 10 }]}>
-                  <Text style={styles.cardTitle}>Personal Records</Text>
-                  <TouchableOpacity style={styles.smallAccentBtn} onPress={() => setPrModalVisible(true)}>
-                    <Ionicons name="add-sharp" size={16} color={THEME.accent} />
-                    <Text style={styles.smallAccentBtnText}>Add PR</Text>
-                  </TouchableOpacity>
-                </View>
+                {(() => {
+                  const sortedPrs = [...prs].sort((a, b) => (parseFloat(b.weight) || 0) - (parseFloat(a.weight) || 0));
+                  const heaviestPr = sortedPrs[0];
+                  const latestPr = [...prs].sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+                  const q = prSearchQuery.trim().toLowerCase();
+                  const filteredPrs = q
+                    ? sortedPrs.filter((p) => (p.exercise || '').toLowerCase().includes(q))
+                    : sortedPrs;
 
-                {prs.length === 0 ? (
-                  <View style={styles.emptyStateCard}>
-                    <View style={styles.emptyStateIconWrap}>
-                      <Ionicons name="trophy-outline" size={24} color={THEME.warning} />
-                    </View>
-                    <Text style={styles.emptyStateTitle}>No personal records yet</Text>
-                    <Text style={styles.emptyStateDesc}>
-                      Log your all-time heaviest lifts or let KatTracker detect new PRs automatically during workouts.
-                    </Text>
-                    <View style={styles.emptyPrSampleRow}>
-                      <View style={styles.emptyPrSampleChip}>
-                        <Text style={styles.emptyPrSampleName}>Bench Press</Text>
-                        <Text style={styles.emptyPrSampleVal}>100 KG</Text>
-                      </View>
-                      <View style={styles.emptyPrSampleChip}>
-                        <Text style={styles.emptyPrSampleName}>Back Squat</Text>
-                        <Text style={styles.emptyPrSampleVal}>140 KG</Text>
-                      </View>
-                    </View>
-                    <TouchableOpacity
-                      style={[styles.emptyActionBtn, styles.emptyActionBtnPrimary, { alignSelf: 'stretch' }]}
-                      onPress={() => setPrModalVisible(true)}
-                    >
-                      <Text style={styles.emptyActionBtnPrimaryText}>Log First PR</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  prs.map((pr) => (
-                    <View key={pr.id} style={styles.card}>
-                      <View style={styles.rowBetween}>
+                  return (
+                    <>
+                      <View style={[styles.rowBetween, { marginBottom: 12 }]}>
                         <View>
-                          <Text style={styles.cardTitle}>{pr.exercise}</Text>
-                          <Text style={[styles.cardMutedText, styles.tabularText]}>Logged on {pr.date}</Text>
+                          <Text style={styles.cardTitle}>PR Vault</Text>
+                          <Text style={styles.cardMutedText}>All-time heaviest lifts & milestones</Text>
                         </View>
-                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                          <Text style={[styles.tabularText, { color: THEME.accent, fontSize: 19, fontWeight: '800', marginRight: 12 }]}>
-                            {pr.weight} KG
+                        <TouchableOpacity style={styles.smallAccentBtn} onPress={() => setPrModalVisible(true)}>
+                          <Ionicons name="add-sharp" size={16} color={THEME.accent} />
+                          <Text style={styles.smallAccentBtnText}>Add PR</Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {prs.length > 0 && (
+                        <View style={styles.historyKpiRow}>
+                          <View style={styles.historyKpiCard}>
+                            <Text style={styles.historyKpiVal}>{prs.length}</Text>
+                            <Text style={styles.historyKpiLabel}>RECORDS</Text>
+                          </View>
+                          <View style={styles.historyKpiCard}>
+                            <Text style={[styles.historyKpiVal, { color: THEME.accent }]}>
+                              {heaviestPr ? `${heaviestPr.weight}` : '0'}
+                              <Text style={styles.historyKpiUnit}> kg</Text>
+                            </Text>
+                            <Text style={styles.historyKpiLabel}>HEAVIEST</Text>
+                          </View>
+                          <View style={[styles.historyKpiCard, { marginRight: 0 }]}>
+                            <Text style={[styles.historyKpiVal, { fontSize: 13, marginTop: 2 }]} numberOfLines={1}>
+                              {latestPr ? latestPr.date : '--'}
+                            </Text>
+                            <Text style={styles.historyKpiLabel}>LATEST</Text>
+                          </View>
+                        </View>
+                      )}
+
+                      {prs.length >= 4 && (
+                        <View style={styles.prSearchWrap}>
+                          <Ionicons name="search" size={15} color={THEME.textMuted} style={{ marginRight: 8 }} />
+                          <TextInput
+                            style={styles.prSearchInput}
+                            placeholder="Filter PRs by exercise..."
+                            placeholderTextColor={THEME.textMuted}
+                            value={prSearchQuery}
+                            onChangeText={setPrSearchQuery}
+                          />
+                          {prSearchQuery ? (
+                            <TouchableOpacity onPress={() => setPrSearchQuery('')}>
+                              <Ionicons name="close-circle" size={16} color={THEME.textMuted} />
+                            </TouchableOpacity>
+                          ) : null}
+                        </View>
+                      )}
+
+                      {prs.length === 0 ? (
+                        <View style={styles.emptyStateCard}>
+                          <View style={styles.prVaultIconWrap}>
+                            <Ionicons name="trophy" size={24} color={THEME.warning} />
+                          </View>
+                          <Text style={styles.emptyStateTitle}>Your PR Vault is empty</Text>
+                          <Text style={styles.emptyStateDesc}>
+                            Claim your benchmark lifts or hit a new max during any workout to lock it in here.
                           </Text>
-                          <TouchableOpacity onPress={() => handleDeletePR(pr.id)}>
-                            <Ionicons name="trash-outline" size={18} color={THEME.danger} />
+
+                          <View style={styles.prVaultSlotList}>
+                            {['Bench Press', 'Back Squat', 'Deadlift'].map((lift) => (
+                              <View key={lift} style={styles.prVaultSlotRow}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                  <View style={styles.prVaultSlotDot} />
+                                  <Text style={styles.prVaultSlotName}>{lift}</Text>
+                                </View>
+                                <Text style={styles.prVaultSlotVal}>-- KG</Text>
+                              </View>
+                            ))}
+                          </View>
+
+                          <TouchableOpacity
+                            style={[styles.emptyActionBtn, styles.emptyActionBtnPrimary, { alignSelf: 'stretch' }]}
+                            onPress={() => setPrModalVisible(true)}
+                          >
+                            <Text style={styles.emptyActionBtnPrimaryText}>Log First PR</Text>
                           </TouchableOpacity>
                         </View>
-                      </View>
-                    </View>
-                  ))
-                )}
+                      ) : filteredPrs.length === 0 ? (
+                        <View style={styles.card}>
+                          <Text style={{ color: THEME.textMuted, textAlign: 'center' }}>
+                            No PRs matching “{prSearchQuery}”.
+                          </Text>
+                        </View>
+                      ) : (
+                        filteredPrs.map((pr, idx) => {
+                          const isTop = idx === 0 && !q;
+                          const muscles = resolveExerciseCategories(pr.exercise, customExerciseMuscles);
+                          const muscleTag = muscles && muscles.length > 0 ? muscles[0] : null;
+                          return (
+                            <View key={pr.id} style={[styles.prRankCard, isTop && styles.prRankCardTop]}>
+                              <View style={[styles.prRankBadge, isTop && styles.prRankBadgeTop]}>
+                                {isTop ? (
+                                  <Ionicons name="trophy" size={16} color={THEME.warning} />
+                                ) : (
+                                  <Text style={styles.prRankNum}>#{idx + 1}</Text>
+                                )}
+                              </View>
+                              <View style={{ flex: 1, marginRight: 10 }}>
+                                <Text style={styles.prRankExName} numberOfLines={1}>{pr.exercise}</Text>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, flexWrap: 'wrap' }}>
+                                  {muscleTag ? (
+                                    <View style={styles.prMuscleTag}>
+                                      <Text style={styles.prMuscleTagText}>{muscleTag}</Text>
+                                    </View>
+                                  ) : null}
+                                  <Text style={styles.prRankDate}>{pr.date}</Text>
+                                </View>
+                              </View>
+                              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                <View style={{ alignItems: 'flex-end', marginRight: 12 }}>
+                                  <Text style={[styles.prRankWeight, isTop && { color: THEME.warning }]}>
+                                    {pr.weight}
+                                    <Text style={styles.prRankUnit}> KG</Text>
+                                  </Text>
+                                </View>
+                                <TouchableOpacity
+                                  style={styles.logEditIconBtn}
+                                  onPress={() => handleDeletePR(pr.id)}
+                                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                >
+                                  <Ionicons name="trash-outline" size={15} color={THEME.textMuted} />
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                          );
+                        })
+                      )}
+                    </>
+                  );
+                })()}
               </>
             )}
           </View>
@@ -6084,6 +6301,276 @@ const buildStyles = () => StyleSheet.create({
     color: THEME.textMuted,
     fontSize: 10,
     fontWeight: '600',
+  },
+  heatmapLegendDivider: {
+    width: 1,
+    height: 10,
+    backgroundColor: THEME.borderStrong,
+    marginHorizontal: 10,
+  },
+  heatmapMonthSpacer: {
+    height: 16,
+    marginBottom: 4,
+  },
+  heatmapMonthCol: {
+    width: 14,
+    marginRight: 5,
+    height: 16,
+    justifyContent: 'center',
+    overflow: 'visible',
+    position: 'relative',
+  },
+  heatmapMonthText: {
+    position: 'absolute',
+    left: 0,
+    color: THEME.textMuted,
+    fontSize: 10,
+    fontWeight: '700',
+    width: 32,
+  },
+  heatmapCellFuture: {
+    opacity: 0.22,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  heatmapInspectorIso: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
+    marginLeft: 8,
+    ...TABULAR_NUMS,
+  },
+  historyKpiRow: {
+    flexDirection: 'row',
+    marginBottom: 12,
+  },
+  historyKpiCard: {
+    flex: 1,
+    backgroundColor: THEME.surface,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    marginRight: 8,
+  },
+  historyKpiVal: {
+    color: THEME.text,
+    fontFamily: FONT_DISPLAY,
+    fontSize: 19,
+    fontWeight: '800',
+    ...TABULAR_NUMS,
+  },
+  historyKpiUnit: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: THEME.textMuted,
+  },
+  historyKpiLabel: {
+    color: THEME.textMuted,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    marginTop: 3,
+  },
+  logCard: {
+    backgroundColor: THEME.surface,
+    padding: 14,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderLeftWidth: 3,
+    borderRadius: 12,
+  },
+  logCardDate: {
+    color: THEME.text,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  logCardIso: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
+    marginLeft: 8,
+    ...TABULAR_NUMS,
+  },
+  logEditIconBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logStatChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginTop: 10,
+  },
+  logStatChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 7,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginRight: 6,
+    marginBottom: 4,
+  },
+  logStatChipText: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: '700',
+    ...TABULAR_NUMS,
+  },
+  logNoteSnippet: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    fontStyle: 'italic',
+    marginTop: 6,
+  },
+  prSearchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.surface,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 12,
+  },
+  prSearchInput: {
+    flex: 1,
+    color: THEME.text,
+    fontSize: 13,
+    paddingVertical: 2,
+  },
+  prVaultIconWrap: {
+    width: 50,
+    height: 50,
+    borderRadius: 14,
+    backgroundColor: withAlpha(THEME.warning, 0.12),
+    borderWidth: 1,
+    borderColor: withAlpha(THEME.warning, 0.32),
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  prVaultSlotList: {
+    alignSelf: 'stretch',
+    marginTop: 14,
+    marginBottom: 16,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  prVaultSlotRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: THEME.border,
+  },
+  prVaultSlotDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: THEME.borderStrong,
+    marginRight: 10,
+  },
+  prVaultSlotName: {
+    color: THEME.text,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  prVaultSlotVal: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    fontWeight: '700',
+    ...TABULAR_NUMS,
+  },
+  prRankCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.surface,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 12,
+    padding: 13,
+    marginBottom: 10,
+  },
+  prRankCardTop: {
+    borderColor: withAlpha(THEME.warning, 0.4),
+    backgroundColor: THEME.surface,
+  },
+  prRankBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  prRankBadgeTop: {
+    backgroundColor: withAlpha(THEME.warning, 0.14),
+    borderColor: withAlpha(THEME.warning, 0.4),
+  },
+  prRankNum: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    fontWeight: '800',
+    ...TABULAR_NUMS,
+  },
+  prRankExName: {
+    color: THEME.text,
+    fontFamily: FONT_DISPLAY,
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  prMuscleTag: {
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.borderStrong,
+    borderRadius: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    marginRight: 8,
+  },
+  prMuscleTagText: {
+    color: THEME.textMuted,
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  prRankDate: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
+    ...TABULAR_NUMS,
+  },
+  prRankWeight: {
+    color: THEME.accent,
+    fontFamily: FONT_DISPLAY,
+    fontSize: 20,
+    fontWeight: '900',
+    ...TABULAR_NUMS,
+  },
+  prRankUnit: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.textMuted,
   },
   emptyStateCard: {
     backgroundColor: THEME.surface,
