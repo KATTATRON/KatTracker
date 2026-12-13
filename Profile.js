@@ -670,42 +670,7 @@ function AchievementsModal({ visible, onClose, achievements }) {
             <View style={s.xpTrack}><View style={[s.xpFill, { width: `${(done / achievements.length) * 100}%` }]} /></View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12, flexGrow: 0 }}>
               {cats.map((c) => chip(c, cat === c, () => setCat(c)))}
-              <View style={s.card}>
-              <Text style={s.cardTitle}>Enter Code</Text>
-              <Text style={s.muted}>Have a secret code? Enter it below</Text>
-              <View style={[s.row, { marginTop: 10 }]}>
-                <TextInput
-                  value={codeInput}
-                  onChangeText={(t) => { setCodeInput(t); if (codeMsg) setCodeMsg(''); }}
-                  placeholder="Enter code..."
-                  placeholderTextColor={THEME.textMuted}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  returnKeyType="done"
-                  onSubmitEditing={() => {
-                    if (!onRedeemCode) return;
-                    const res = onRedeemCode(codeInput);
-                    if (res?.msg) setCodeMsg(res.msg);
-                    if (res?.ok) setCodeInput('');
-                  }}
-                  style={[s.nameInput, { flex: 1, minWidth: 0, textAlign: 'left', fontSize: 14 }]}
-                />
-                <TouchableOpacity
-                  onPress={() => {
-                    if (!onRedeemCode) return;
-                    const res = onRedeemCode(codeInput);
-                    if (res?.msg) setCodeMsg(res.msg);
-                    if (res?.ok) setCodeInput('');
-                  }}
-                  style={[s.buyBtn, { marginLeft: 8, paddingVertical: 10, paddingHorizontal: 16 }]}
-                  activeOpacity={0.85}
-                >
-                  <Text style={s.buyBtnText}>Redeem</Text>
-                </TouchableOpacity>
-              </View>
-              {codeMsg ? <Text style={[s.muted, { marginTop: 8, color: THEME.accent }]}>{codeMsg}</Text> : null}
-            </View>
-          </ScrollView>
+            </ScrollView>
             <View style={{ flexDirection: 'row', marginTop: 8 }}>
               {['All', 'Unlocked', 'Locked'].map((c) => chip(c, status === c, () => setStatus(c)))}
             </View>
@@ -738,41 +703,6 @@ function AchievementsModal({ visible, onClose, achievements }) {
                 </View>
               );
             })}
-            <View style={s.card}>
-              <Text style={s.cardTitle}>Enter Code</Text>
-              <Text style={s.muted}>Have a secret code? Enter it below</Text>
-              <View style={[s.row, { marginTop: 10 }]}>
-                <TextInput
-                  value={codeInput}
-                  onChangeText={(t) => { setCodeInput(t); if (codeMsg) setCodeMsg(''); }}
-                  placeholder="Enter code..."
-                  placeholderTextColor={THEME.textMuted}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  returnKeyType="done"
-                  onSubmitEditing={() => {
-                    if (!onRedeemCode) return;
-                    const res = onRedeemCode(codeInput);
-                    if (res?.msg) setCodeMsg(res.msg);
-                    if (res?.ok) setCodeInput('');
-                  }}
-                  style={[s.nameInput, { flex: 1, minWidth: 0, textAlign: 'left', fontSize: 14 }]}
-                />
-                <TouchableOpacity
-                  onPress={() => {
-                    if (!onRedeemCode) return;
-                    const res = onRedeemCode(codeInput);
-                    if (res?.msg) setCodeMsg(res.msg);
-                    if (res?.ok) setCodeInput('');
-                  }}
-                  style={[s.buyBtn, { marginLeft: 8, paddingVertical: 10, paddingHorizontal: 16 }]}
-                  activeOpacity={0.85}
-                >
-                  <Text style={s.buyBtnText}>Redeem</Text>
-                </TouchableOpacity>
-              </View>
-              {codeMsg ? <Text style={[s.muted, { marginTop: 8, color: THEME.accent }]}>{codeMsg}</Text> : null}
-            </View>
           </ScrollView>
         </View>
       </View>
@@ -834,41 +764,6 @@ function WardrobeModal({ visible, onClose, cat, onCatChange, balance }) {
                 <Text style={[s.filterChipText, { marginLeft: 5 }, slot === sl.id && { color: THEME.text }]}>{sl.label}</Text>
               </TouchableOpacity>
             ))}
-            <View style={s.card}>
-              <Text style={s.cardTitle}>Enter Code</Text>
-              <Text style={s.muted}>Have a secret code? Enter it below</Text>
-              <View style={[s.row, { marginTop: 10 }]}>
-                <TextInput
-                  value={codeInput}
-                  onChangeText={(t) => { setCodeInput(t); if (codeMsg) setCodeMsg(''); }}
-                  placeholder="Enter code..."
-                  placeholderTextColor={THEME.textMuted}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  returnKeyType="done"
-                  onSubmitEditing={() => {
-                    if (!onRedeemCode) return;
-                    const res = onRedeemCode(codeInput);
-                    if (res?.msg) setCodeMsg(res.msg);
-                    if (res?.ok) setCodeInput('');
-                  }}
-                  style={[s.nameInput, { flex: 1, minWidth: 0, textAlign: 'left', fontSize: 14 }]}
-                />
-                <TouchableOpacity
-                  onPress={() => {
-                    if (!onRedeemCode) return;
-                    const res = onRedeemCode(codeInput);
-                    if (res?.msg) setCodeMsg(res.msg);
-                    if (res?.ok) setCodeInput('');
-                  }}
-                  style={[s.buyBtn, { marginLeft: 8, paddingVertical: 10, paddingHorizontal: 16 }]}
-                  activeOpacity={0.85}
-                >
-                  <Text style={s.buyBtnText}>Redeem</Text>
-                </TouchableOpacity>
-              </View>
-              {codeMsg ? <Text style={[s.muted, { marginTop: 8, color: THEME.accent }]}>{codeMsg}</Text> : null}
-            </View>
           </ScrollView>
 
           <ScrollView style={{ flex: 1 }} contentContainerStyle={s.shopGrid} showsVerticalScrollIndicator={false}>
@@ -893,41 +788,6 @@ function WardrobeModal({ visible, onClose, cat, onCatChange, balance }) {
                 </View>
               );
             })}
-            <View style={s.card}>
-              <Text style={s.cardTitle}>Enter Code</Text>
-              <Text style={s.muted}>Have a secret code? Enter it below</Text>
-              <View style={[s.row, { marginTop: 10 }]}>
-                <TextInput
-                  value={codeInput}
-                  onChangeText={(t) => { setCodeInput(t); if (codeMsg) setCodeMsg(''); }}
-                  placeholder="Enter code..."
-                  placeholderTextColor={THEME.textMuted}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  returnKeyType="done"
-                  onSubmitEditing={() => {
-                    if (!onRedeemCode) return;
-                    const res = onRedeemCode(codeInput);
-                    if (res?.msg) setCodeMsg(res.msg);
-                    if (res?.ok) setCodeInput('');
-                  }}
-                  style={[s.nameInput, { flex: 1, minWidth: 0, textAlign: 'left', fontSize: 14 }]}
-                />
-                <TouchableOpacity
-                  onPress={() => {
-                    if (!onRedeemCode) return;
-                    const res = onRedeemCode(codeInput);
-                    if (res?.msg) setCodeMsg(res.msg);
-                    if (res?.ok) setCodeInput('');
-                  }}
-                  style={[s.buyBtn, { marginLeft: 8, paddingVertical: 10, paddingHorizontal: 16 }]}
-                  activeOpacity={0.85}
-                >
-                  <Text style={s.buyBtnText}>Redeem</Text>
-                </TouchableOpacity>
-              </View>
-              {codeMsg ? <Text style={[s.muted, { marginTop: 8, color: THEME.accent }]}>{codeMsg}</Text> : null}
-            </View>
           </ScrollView>
 
           {sel ? (
