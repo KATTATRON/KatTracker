@@ -37,6 +37,8 @@ export const SKINS = {
   sakura: { name: 'Sakura', price: 150, rarity: 'uncommon', body: '#FFE3EC', patch: '#FFB1CB', ear: '#FF8FB1', pattern: 'patch', eye: INK },
   matcha: { name: 'Matcha', price: 150, rarity: 'uncommon', body: '#E2F6E8', patch: '#92D8AB', ear: '#F5AFC0', pattern: 'patch', eye: INK },
   tabby: { name: 'Tabby', price: 180, rarity: 'uncommon', body: '#F7A94F', patch: '#D9772A', ear: '#F9B0B0', pattern: 'stripes', eye: INK },
+  browntabby: { name: 'Brown Tabby', price: 120, rarity: 'uncommon', body: '#9B8065', patch: '#362B22', ear: '#E8A898', pattern: 'stripes', eye: '#7AC74F', pupil: true },
+  bicolor: { name: 'Tabby & White', price: 140, rarity: 'uncommon', body: '#FFFFFF', patch: '#6B5B4B', patch2: '#2E2620', ear: '#F9A8C0', earOuter: '#6B5B4B', pattern: 'bicolor', eye: INK },
   siamese: { name: 'Siamese', price: 200, rarity: 'uncommon', body: '#F6E8D2', patch: '#6F5446', ear: '#C79A8E', pattern: 'points', eye: '#5BA8F0', pupil: true },
   midnight: { name: 'Midnight', price: 320, rarity: 'rare', body: '#454A58', patch: '#2A2E39', ear: '#E58CA6', pattern: 'stripes', eye: '#FFD84A', pupil: true, outline: '#14151C' },
   frost: { name: 'Frost', price: 340, rarity: 'rare', body: '#E3F4FF', patch: '#8CD0FF', ear: '#BCE3FF', pattern: 'stars', eye: INK },
@@ -606,6 +608,21 @@ const SkinPattern = ({ sk }) => {
           <G clipPath="url(#hc)"><Ellipse cx="100" cy="106" rx="32" ry="26" fill={p} fillOpacity="0.55" /></G>
         </G>
       );
+    case 'bicolor':
+      return (
+        <G>
+          <G clipPath="url(#hc)">
+            <Path d="M44 86 C48 42 86 42 94 66 L80 82 L46 92 Z" fill={sk.patch} />
+            <Path d="M156 86 C152 42 114 42 106 66 L120 82 L154 92 Z" fill={sk.patch} />
+            <Path d="M62 54 L70 72 M74 52 L80 68 M138 54 L130 72 M126 52 L120 68" stroke={sk.patch2} strokeWidth="3.5" strokeLinecap="round" />
+          </G>
+          <G clipPath="url(#bc)">
+            <Path d="M52 106 L82 120 L74 156 L52 152 Z" fill={sk.patch} />
+            <Path d="M148 106 L118 120 L126 156 L148 152 Z" fill={sk.patch} />
+            <Path d="M56 126 L74 132 M56 140 L72 144 M144 126 L126 132 M144 140 L128 144" stroke={sk.patch2} strokeWidth="3.5" strokeLinecap="round" />
+          </G>
+        </G>
+      );
     case 'calico':
       return (
         <G>
@@ -647,7 +664,7 @@ export function Cat({ size = 160, equipped = {}, mood = 'happy' }) {
   const tail = 'M136 162 C168 170 188 148 174 116';
   const tailTip = 'M178.5 137.9 C178.9 131.4 177.5 124 174 116';
   const tipColor = sk.patch;
-  const earFill = pts ? sk.patch : sk.body;
+  const earFill = sk.earOuter || (pts ? sk.patch : sk.body);
   const pawFill = pts ? sk.patch : sk.body;
   return (
     <Svg width={size} height={size} viewBox="0 0 200 200">

@@ -21,7 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { THEME, withAlpha, applyTheme, FONT_DISPLAY, FONT_MONO, TABULAR_NUMS } from './theme';
 import { computeProfile, rebuildProfileStyles, LevelPill, StreakBadge, MuscleMap, ProfileModal, WorkoutCompleteModal, buildSessionSummary, streakMultiplier } from './Profile';
 import { defaultCat, sanitizeCat, coinsForLevel } from './Cat';
-import { MONSTER_RARITY, MAX_MONSTER_SCANS_PER_DAY, defaultMonsterState, sanitizeMonsterState } from './Monster';
+import { MONSTER_RARITY, MAX_MONSTER_SCANS_PER_DAY, defaultMonsterState, sanitizeMonsterState, MonsterPackModal } from './Monster';
 
 // Prefer Expo/community safe-area insets — RN SafeAreaView often draws a white top hairline on iOS
 let useSafeAreaInsets = () => ({
@@ -1408,6 +1408,7 @@ export default function App() {
   const [prCoinBank, setPrCoinBank] = useState({ best: { bench: 0, squat: 0, deadlift: 0 }, coins: 0 });
   const [monsterPackVisible, setMonsterPackVisible] = useState(false);
   const [monsterPackPhotoUri, setMonsterPackPhotoUri] = useState(null);
+  const [monsterPackIsReward, setMonsterPackIsReward] = useState(false);
   const [, setThemeVersion] = useState(0);
   const [logLimit, setLogLimit] = useState(25);
   const [completeData, setCompleteData] = useState(null);
@@ -2363,6 +2364,12 @@ export default function App() {
         saveData(STORAGE_KEYS.PR_COINS, nextBank);
         coinsGained += prLiftCoins;
       }
+      const nextMonsterReward = sanitizeMonsterState({
+        ...monsterState,
+        rewardPacks: (monsterState?.rewardPacks || 0) + 1
+      });
+      setMonsterState(nextMonsterReward);
+      saveData(STORAGE_KEYS.MONSTER, nextMonsterReward);
       setCompleteData({
         summary: buildSessionSummary(newSession, targetDate, prCount),
         xpGained: Math.max(0, after.xp - before.xp),
@@ -2370,7 +2377,8 @@ export default function App() {
         level: after.level,
         title: after.title,
         multiplier: streakMultiplier(after.currentStreak),
-        coinsGained
+        coinsGained,
+        rewardPack: true
       });
     }
 
@@ -2984,7 +2992,15 @@ export default function App() {
     }
   };
 
+  const handleOpenRewardPack = () => {
+    setCompleteData(null);
+    setMonsterPackIsReward(true);
+    setMonsterPackPhotoUri(null);
+    setMonsterPackVisible(true);
+  };
+
   const handleScanMonster = async () => {
+    setMonsterPackIsReward(false);
     if (monsterState?.cosmoUnlocked) {
       setMonsterPackPhotoUri(null);
       setMonsterPackVisible(true);
@@ -3060,6 +3076,15 @@ export default function App() {
   };
 
   const handlePackOpened = () => {
+    if (monsterPackIsReward) {
+      const nextMonster = sanitizeMonsterState({
+        ...monsterState,
+        rewardPacks: Math.max(0, (monsterState?.rewardPacks || 0) - 1)
+      });
+      setMonsterState(nextMonster);
+      saveData(STORAGE_KEYS.MONSTER, nextMonster);
+      return;
+    }
     if (monsterState?.cosmoUnlocked) return;
     const today = getLocalDateString();
     const usedToday = monsterState?.scansByDate?.[today] || 0;
@@ -5726,15 +5751,20 @@ export default function App() {
         monsterState={monsterState}
         todayDateStr={getLocalDateString()}
         onScanMonster={handleScanMonster}
-        packPhotoUri={monsterPackPhotoUri}
-        packModalVisible={monsterPackVisible}
-        onClosePackModal={() => setMonsterPackVisible(false)}
-        onAddMonsterCard={handleAddMonsterCard}
-        onSellMonsterCard={handleSellMonsterCard}
-        onPackOpened={handlePackOpened}
         onRedeemCode={handleRedeemCode}
+        onOpenRewardPack={handleOpenRewardPack}
       />
-      <WorkoutCompleteModal data={completeData} onClose={() => setCompleteData(null)} />
+      <WorkoutCompleteModal data={completeData} onClose={() => setCompleteData(null)} onOpenRewardPack={handleOpenRewardPack} />
+      <MonsterPackModal
+        visible={monsterPackVisible}
+        onClose={() => { setMonsterPackVisible(false); setMonsterPackIsReward(false); }}
+        photoUri={monsterPackPhotoUri}
+        monsterState={monsterState}
+        onAddCard={handleAddMonsterCard}
+        onSellCard={handleSellMonsterCard}
+        onPackOpened={handlePackOpened}
+        skipScan={!!monsterState?.cosmoUnlocked || monsterPackIsReward}
+      />
 
       <Modal visible={weeklyReportVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>

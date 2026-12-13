@@ -11,7 +11,7 @@ import {
   CatView, CatThumb, MOODS, SLOTS, CATALOG, RARITY, keyOf, isOwned, coinsSpent, defaultCat, coinsForLevel, totalCoinsEarned
 } from './Cat';
 import {
-  MonsterPackModal, MonsterBinderModal, MONSTER_CARDS, MAX_MONSTER_SCANS_PER_DAY, defaultMonsterState
+  MonsterBinderModal, MONSTER_CARDS, MAX_MONSTER_SCANS_PER_DAY, defaultMonsterState
 } from './Monster';
 
 // ---------- small helpers ----------
@@ -812,7 +812,7 @@ function WardrobeModal({ visible, onClose, cat, onCatChange, balance }) {
 export function ProfileModal({
   visible, onClose, profile, onThemeChange, cat, onCatChange,
   extraCoins = 0, monsterState, todayDateStr, onScanMonster,
-  packPhotoUri, packModalVisible, onClosePackModal, onAddMonsterCard, onSellMonsterCard, onPackOpened, onRedeemCode
+  onRedeemCode, onOpenRewardPack
 }) {
   const [themeMsg, setThemeMsg] = useState('');
   const [editing, setEditing] = useState(false);
@@ -828,6 +828,7 @@ export function ProfileModal({
   const mState = monsterState || defaultMonsterState();
   const scansToday = (mState.scansByDate && todayDateStr && mState.scansByDate[todayDateStr]) || 0;
   const cosmo = !!mState.cosmoUnlocked;
+  const rewardPacks = mState.rewardPacks || 0;
   const scansLeft = cosmo ? 999 : Math.max(0, MAX_MONSTER_SCANS_PER_DAY - scansToday);
   const monsterOwnedCount = Object.keys(mState.collection || {}).filter((id) => mState.collection[id] > 0).length;
   const balance = Math.max(0, totalCoinsEarned(profile.level) + (profile.achievementCoins || 0) + (extraCoins || 0) - coinsSpent(catData));
@@ -907,7 +908,17 @@ export function ProfileModal({
               <View style={[s.xpTrack, { marginTop: 10 }]}>
                 <View style={[s.xpFill, { width: `${(monsterOwnedCount / MONSTER_CARDS.length) * 100}%`, backgroundColor: '#39E639' }]} />
               </View>
-              <View style={{ flexDirection: 'row', marginTop: 14 }}>
+              {rewardPacks > 0 ? (
+                <TouchableOpacity
+                  style={[s.monsterScanBtn, { marginRight: 0, marginTop: 12, backgroundColor: '#16A34A' }]}
+                  onPress={() => onOpenRewardPack && onOpenRewardPack()}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="gift" size={16} color="#FFF" />
+                  <Text style={[s.btnText, { marginLeft: 6 }]}>Open Session Pack ({rewardPacks})</Text>
+                </TouchableOpacity>
+              ) : null}
+              <View style={{ flexDirection: 'row', marginTop: rewardPacks > 0 ? 8 : 14 }}>
                 <TouchableOpacity
                   style={[s.monsterScanBtn, scansLeft <= 0 && { backgroundColor: THEME.surfaceRaised, opacity: 0.65 }]}
                   onPress={() => onScanMonster && onScanMonster()}
@@ -1107,16 +1118,7 @@ export function ProfileModal({
       <AchievementsModal visible={showAch} onClose={() => setShowAch(false)} achievements={profile.achievements} />
       <WardrobeModal visible={showShop} onClose={() => setShowShop(false)} cat={catData} onCatChange={(c) => onCatChange && onCatChange(c)} balance={balance} />
       <MonsterBinderModal visible={showBinder} onClose={() => setShowBinder(false)} monsterState={mState} />
-      <MonsterPackModal
-        visible={!!packModalVisible}
-        onClose={() => onClosePackModal && onClosePackModal()}
-        photoUri={packPhotoUri}
-        monsterState={mState}
-        onAddCard={(card) => onAddMonsterCard && onAddMonsterCard(card)}
-        onSellCard={(card) => onSellMonsterCard && onSellMonsterCard(card)}
-        onPackOpened={() => onPackOpened && onPackOpened()}
-        skipScan={cosmo}
-      />
+
     </Modal>
   );
 }
@@ -1187,10 +1189,10 @@ const exportCardImage = async (d, xpLine, levelLine) => {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 };
 
-export function WorkoutCompleteModal({ data, onClose }) {
+export function WorkoutCompleteModal({ data, onClose, onOpenRewardPack }) {
   const [busy, setBusy] = useState(false);
   if (!data) return null;
-  const { summary, xpGained, leveledUp, level, title, multiplier, coinsGained } = data;
+  const { summary, xpGained, leveledUp, level, title, multiplier, coinsGained, rewardPack } = data;
   const xpLine = `+${xpGained} XP${multiplier > 1 ? ` (x${multiplier} streak)` : ''}`;
   const levelLine = leveledUp ? `LEVEL UP! Now level ${level} · ${title}` : `Level ${level} · ${title}`;
   const doShare = async () => {
@@ -1231,8 +1233,20 @@ export function WorkoutCompleteModal({ data, onClose }) {
                 <Text style={{ color: '#FBBF24', fontWeight: '900', marginLeft: 6, ...TABULAR_NUMS }}>+{coinsGained} coins for your Kat</Text>
               </View>
             ) : null}
+            {rewardPack ? (
+              <View style={[s.row, { marginTop: 8 }]}>
+                <Ionicons name="gift" size={16} color="#4ADE80" />
+                <Text style={{ color: '#4ADE80', fontWeight: '900', marginLeft: 6 }}>+1 Monster Pack rewarded!</Text>
+              </View>
+            ) : null}
           </View>
-          <View style={{ flexDirection: 'row', marginTop: 14 }}>
+          {rewardPack && onOpenRewardPack ? (
+            <TouchableOpacity style={[s.btn, { flex: 0, backgroundColor: '#16A34A', marginTop: 14, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' }]} onPress={onOpenRewardPack}>
+              <Ionicons name="gift" size={18} color="#FFF" />
+              <Text style={[s.btnText, { marginLeft: 8 }]}>Open Monster Pack</Text>
+            </TouchableOpacity>
+          ) : null}
+          <View style={{ flexDirection: 'row', marginTop: 10 }}>
             <TouchableOpacity style={[s.btn, { backgroundColor: THEME.surfaceLight, marginRight: 10 }]} onPress={onClose}>
               <Text style={s.btnText}>Done</Text>
             </TouchableOpacity>

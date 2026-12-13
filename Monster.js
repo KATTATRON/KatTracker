@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path, G, Rect, Defs, LinearGradient, Stop, Text as SvgText } from 'react-native-svg';
 import { THEME, FONT_DISPLAY, TABULAR_NUMS, withAlpha } from './theme';
 
-const MONSTER_PACK_IMG = require('./assets/monster_pack.jpg');
+import { MONSTER_PACK_URI } from './MonsterPackArt';
 
 export const MAX_MONSTER_SCANS_PER_DAY = 3;
 
@@ -99,7 +99,8 @@ export const defaultMonsterState = () => ({
   scansByDate: {}, // { 'YYYY-MM-DD': count }
   soldCoins: 0,
   cosmoUnlocked: false,
-  bonusCoins: 0
+  bonusCoins: 0,
+  rewardPacks: 0
 });
 
 export const sanitizeMonsterState = (raw) => {
@@ -120,7 +121,8 @@ export const sanitizeMonsterState = (raw) => {
     scansByDate,
     soldCoins: Math.max(0, parseInt(raw.soldCoins, 10) || 0),
     cosmoUnlocked: !!raw.cosmoUnlocked,
-    bonusCoins: Math.max(0, parseInt(raw.bonusCoins, 10) || 0)
+    bonusCoins: Math.max(0, parseInt(raw.bonusCoins, 10) || 0),
+    rewardPacks: Math.max(0, parseInt(raw.rewardPacks, 10) || 0)
   };
 };
 
@@ -322,7 +324,7 @@ export function MonsterPackModal({ visible, onClose, photoUri, monsterState, onA
             <View style={ms.centerBox}>
               <TouchableOpacity onPress={ripOpen} activeOpacity={0.9} style={{ alignItems: 'center' }}>
                 <Animated.View style={[ms.boosterImgWrap, { transform: [{ rotate: rot }] }]}>
-                  <Image source={MONSTER_PACK_IMG} style={ms.boosterImg} resizeMode="contain" />
+                  <Image source={{ uri: MONSTER_PACK_URI }} style={ms.boosterImg} resizeMode="contain" />
                 </Animated.View>
                 <Text style={ms.boosterHint}>TAP OR PRESS ENTER TO RIP OPEN</Text>
               </TouchableOpacity>
