@@ -10,6 +10,9 @@ import { THEME, THEMES, getActiveThemeKey, withAlpha, FONT_DISPLAY, TABULAR_NUMS
 import {
   CatView, CatThumb, MOODS, SLOTS, CATALOG, RARITY, keyOf, isOwned, coinsSpent, defaultCat, coinsForLevel, totalCoinsEarned
 } from './Cat';
+import {
+  MonsterPackModal, MonsterBinderModal, MONSTER_CARDS, MAX_MONSTER_SCANS_PER_DAY, defaultMonsterState
+} from './Monster';
 
 // ---------- small helpers ----------
 const sessionsOf = (history, dateStr) => {
@@ -94,6 +97,14 @@ export const streakMultiplier = (streak) => {
 };
 export const nextStreakTier = (streak) => STREAK_TIERS.find((t) => t.days > streak) || null;
 export const fmtMult = (m) => `x${Math.round(m * 100) / 100}`;
+
+export const ACH_TIERS = {
+  common: { label: 'Common', coins: 1, color: '#9CA3AF' },
+  uncommon: { label: 'Uncommon', coins: 3, color: '#16A34A' },
+  rare: { label: 'Rare', coins: 5, color: '#2563EB' },
+  epic: { label: 'Epic', coins: 10, color: '#9333EA' },
+  legendary: { label: 'Legendary', coins: 25, color: '#D97706' }
+};
 
 // ---------- main computation ----------
 export function computeProfile(history, extras = {}) {
@@ -219,78 +230,83 @@ export function computeProfile(history, extras = {}) {
   });
   const topTier = Math.max(-1, ...ranks.map((r) => r.tier));
 
-  const A = (id, cat, icon, title, desc, value, target) => ({ id, cat, icon, title, desc, value, target, unlocked: value >= target });
+  const A = (id, cat, tier, icon, title, desc, value, target) => {
+    const t = ACH_TIERS[tier] || ACH_TIERS.common;
+    return { id, cat, tier, coins: t.coins, tierInfo: t, icon, title, desc, value, target, unlocked: value >= target };
+  };
   const achievements = [
     // Workouts
-    A('first', 'Workouts', 'flag', 'First Blood', 'Log your first workout', sessions, 1),
-    A('w5', 'Workouts', 'walk', 'Warming Up', '5 workouts logged', sessions, 5),
-    A('w10', 'Workouts', 'barbell', 'Getting Serious', '10 workouts logged', sessions, 10),
-    A('w25', 'Workouts', 'fitness', 'Habit Forming', '25 workouts logged', sessions, 25),
-    A('w50', 'Workouts', 'medal', 'Iron Regular', '50 workouts logged', sessions, 50),
-    A('w100', 'Workouts', 'trophy', 'Centurion', '100 workouts logged', sessions, 100),
-    A('w250', 'Workouts', 'ribbon', 'Gym Rat', '250 workouts logged', sessions, 250),
-    A('w500', 'Workouts', 'infinite', 'Lifer', '500 workouts logged', sessions, 500),
-    A('long', 'Workouts', 'hourglass', 'Marathon Session', 'Train for 90+ minutes', longestMinutes, 90),
-    A('weekend', 'Workouts', 'cafe', 'Weekend Warrior', '10 workouts on weekends', weekendSessions, 10),
+    A('first', 'Workouts', 'common', 'flag', 'First Blood', 'Log your first workout', sessions, 1),
+    A('w5', 'Workouts', 'common', 'walk', 'Warming Up', '5 workouts logged', sessions, 5),
+    A('w10', 'Workouts', 'common', 'barbell', 'Getting Serious', '10 workouts logged', sessions, 10),
+    A('w25', 'Workouts', 'uncommon', 'fitness', 'Habit Forming', '25 workouts logged', sessions, 25),
+    A('w50', 'Workouts', 'uncommon', 'medal', 'Iron Regular', '50 workouts logged', sessions, 50),
+    A('w100', 'Workouts', 'rare', 'trophy', 'Centurion', '100 workouts logged', sessions, 100),
+    A('w250', 'Workouts', 'epic', 'ribbon', 'Gym Rat', '250 workouts logged', sessions, 250),
+    A('w500', 'Workouts', 'legendary', 'infinite', 'Lifer', '500 workouts logged', sessions, 500),
+    A('long', 'Workouts', 'uncommon', 'hourglass', 'Marathon Session', 'Train for 90+ minutes', longestMinutes, 90),
+    A('weekend', 'Workouts', 'uncommon', 'cafe', 'Weekend Warrior', '10 workouts on weekends', weekendSessions, 10),
     // Volume
-    A('v10k', 'Volume', 'cube', '10k Club', 'Lift 10,000 kg total', volume, 10000),
-    A('v50k', 'Volume', 'layers', '50k Club', 'Lift 50,000 kg total', volume, 50000),
-    A('v100k', 'Volume', 'planet', '100k Club', 'Lift 100,000 kg total', volume, 100000),
-    A('v500k', 'Volume', 'earth', 'Half Million', 'Lift 500,000 kg total', volume, 500000),
-    A('v1m', 'Volume', 'rocket', 'Million Kilo', 'Lift 1,000,000 kg total', volume, 1000000),
-    A('v5m', 'Volume', 'sparkles', 'Moon Mover', 'Lift 5,000,000 kg total', volume, 5000000),
+    A('v10k', 'Volume', 'common', 'cube', '10k Club', 'Lift 10,000 kg total', volume, 10000),
+    A('v50k', 'Volume', 'uncommon', 'layers', '50k Club', 'Lift 50,000 kg total', volume, 50000),
+    A('v100k', 'Volume', 'rare', 'planet', '100k Club', 'Lift 100,000 kg total', volume, 100000),
+    A('v500k', 'Volume', 'rare', 'earth', 'Half Million', 'Lift 500,000 kg total', volume, 500000),
+    A('v1m', 'Volume', 'epic', 'rocket', 'Million Kilo', 'Lift 1,000,000 kg total', volume, 1000000),
+    A('v5m', 'Volume', 'legendary', 'sparkles', 'Moon Mover', 'Lift 5,000,000 kg total', volume, 5000000),
     // Sets & reps
-    A('sets100', 'Sets & Reps', 'list', 'Century Sets', 'Complete 100 sets', sets, 100),
-    A('sets500', 'Sets & Reps', 'repeat', 'Set Machine', 'Complete 500 sets', sets, 500),
-    A('sets1000', 'Sets & Reps', 'git-network', 'Thousand Sets', 'Complete 1,000 sets', sets, 1000),
-    A('sets5000', 'Sets & Reps', 'nuclear', 'Set Overlord', 'Complete 5,000 sets', sets, 5000),
-    A('reps1k', 'Sets & Reps', 'finger-print', '1k Reps', 'Perform 1,000 reps', reps, 1000),
-    A('reps10k', 'Sets & Reps', 'infinite', '10k Reps', 'Perform 10,000 reps', reps, 10000),
-    A('ex10', 'Sets & Reps', 'shapes', 'Variety Pack', 'Train 10 different exercises', exerciseNames.size, 10),
-    A('ex25', 'Sets & Reps', 'apps', 'Exercise Encyclopedia', 'Train 25 different exercises', exerciseNames.size, 25),
+    A('sets100', 'Sets & Reps', 'uncommon', 'list', 'Century Sets', 'Complete 100 sets', sets, 100),
+    A('sets500', 'Sets & Reps', 'rare', 'repeat', 'Set Machine', 'Complete 500 sets', sets, 500),
+    A('sets1000', 'Sets & Reps', 'epic', 'git-network', 'Thousand Sets', 'Complete 1,000 sets', sets, 1000),
+    A('sets5000', 'Sets & Reps', 'legendary', 'nuclear', 'Set Overlord', 'Complete 5,000 sets', sets, 5000),
+    A('reps1k', 'Sets & Reps', 'uncommon', 'finger-print', '1k Reps', 'Perform 1,000 reps', reps, 1000),
+    A('reps10k', 'Sets & Reps', 'epic', 'infinite', '10k Reps', 'Perform 10,000 reps', reps, 10000),
+    A('ex10', 'Sets & Reps', 'common', 'shapes', 'Variety Pack', 'Train 10 different exercises', exerciseNames.size, 10),
+    A('ex25', 'Sets & Reps', 'uncommon', 'apps', 'Exercise Encyclopedia', 'Train 25 different exercises', exerciseNames.size, 25),
     // PRs
-    A('pr1', 'Records', 'ribbon', 'Record Breaker', 'Set your first PR', prs, 1),
-    A('pr5', 'Records', 'thumbs-up', 'Getting Stronger', 'Set 5 PRs', prs, 5),
-    A('pr10', 'Records', 'star', 'PR Machine', 'Set 10 PRs', prs, 10),
-    A('pr25', 'Records', 'flash', 'Record Hunter', 'Set 25 PRs', prs, 25),
-    A('pr50', 'Records', 'sparkles', 'Unstoppable', 'Set 50 PRs', prs, 50),
-    A('pr100', 'Records', 'diamond', 'Hall of Fame', 'Set 100 PRs', prs, 100),
+    A('pr1', 'Records', 'common', 'ribbon', 'Record Breaker', 'Set your first PR', prs, 1),
+    A('pr5', 'Records', 'common', 'thumbs-up', 'Getting Stronger', 'Set 5 PRs', prs, 5),
+    A('pr10', 'Records', 'uncommon', 'star', 'PR Machine', 'Set 10 PRs', prs, 10),
+    A('pr25', 'Records', 'rare', 'flash', 'Record Hunter', 'Set 25 PRs', prs, 25),
+    A('pr50', 'Records', 'epic', 'sparkles', 'Unstoppable', 'Set 50 PRs', prs, 50),
+    A('pr100', 'Records', 'legendary', 'diamond', 'Hall of Fame', 'Set 100 PRs', prs, 100),
     // Streaks
-    A('s3', 'Streaks', 'bonfire', 'Heating Up', '3-day gym streak (x1.1 XP)', bestStreak, 3),
-    A('s7', 'Streaks', 'flame', 'On Fire', '7-day gym streak (x1.25 XP)', bestStreak, 7),
-    A('s14', 'Streaks', 'sunny', 'Two Weeks Strong', '14-day gym streak (x1.5 XP)', bestStreak, 14),
-    A('s30', 'Streaks', 'shield', 'Unbreakable', '30-day gym streak (x1.75 XP)', bestStreak, 30),
-    A('s60', 'Streaks', 'infinite', 'Relentless', '60-day gym streak (x2 XP)', bestStreak, 60),
-    A('s100', 'Streaks', 'planet', 'Centurion Streak', '100-day gym streak (x2.5 XP)', bestStreak, 100),
-    A('wk3', 'Streaks', 'calendar-number', 'Consistent', '3 gym days in one week', bestWeekDays, 3),
-    A('wk5', 'Streaks', 'calendar', 'Iron Week', '5 gym days in one week', bestWeekDays, 5),
-    A('wk7', 'Streaks', 'calendar-clear', 'No Days Off', '7 gym days in one week', bestWeekDays, 7),
+    A('s3', 'Streaks', 'common', 'bonfire', 'Heating Up', '3-day gym streak (x1.1 XP)', bestStreak, 3),
+    A('s7', 'Streaks', 'uncommon', 'flame', 'On Fire', '7-day gym streak (x1.25 XP)', bestStreak, 7),
+    A('s14', 'Streaks', 'rare', 'sunny', 'Two Weeks Strong', '14-day gym streak (x1.5 XP)', bestStreak, 14),
+    A('s30', 'Streaks', 'rare', 'shield', 'Unbreakable', '30-day gym streak (x1.75 XP)', bestStreak, 30),
+    A('s60', 'Streaks', 'epic', 'infinite', 'Relentless', '60-day gym streak (x2 XP)', bestStreak, 60),
+    A('s100', 'Streaks', 'legendary', 'planet', 'Centurion Streak', '100-day gym streak (x2.5 XP)', bestStreak, 100),
+    A('wk3', 'Streaks', 'common', 'calendar-number', 'Consistent', '3 gym days in one week', bestWeekDays, 3),
+    A('wk5', 'Streaks', 'rare', 'calendar', 'Iron Week', '5 gym days in one week', bestWeekDays, 5),
+    A('wk7', 'Streaks', 'epic', 'calendar-clear', 'No Days Off', '7 gym days in one week', bestWeekDays, 7),
     // Time of day
-    A('early', 'Lifestyle', 'partly-sunny', 'Early Bird', 'Train before 7am', earlyBird ? 1 : 0, 1),
-    A('night', 'Lifestyle', 'moon', 'Night Owl', 'Train after 10pm', nightOwl ? 1 : 0, 1),
-    A('sleep7', 'Lifestyle', 'bed', 'Well Rested', 'Log sleep on 7 days', sleepDays, 7),
-    A('weight7', 'Lifestyle', 'scale', 'Weigh-In Regular', 'Log bodyweight on 7 days', weightDays, 7),
-    A('protein7', 'Lifestyle', 'nutrition', 'Protein Pro', 'Log protein on 7 days', proteinDays, 7),
-    A('logs50', 'Lifestyle', 'journal', 'Data Nerd', 'Log 50 sleep / weight / protein days', logDays, 50),
+    A('early', 'Lifestyle', 'common', 'partly-sunny', 'Early Bird', 'Train before 7am', earlyBird ? 1 : 0, 1),
+    A('night', 'Lifestyle', 'common', 'moon', 'Night Owl', 'Train after 10pm', nightOwl ? 1 : 0, 1),
+    A('sleep7', 'Lifestyle', 'uncommon', 'bed', 'Well Rested', 'Log sleep on 7 days', sleepDays, 7),
+    A('weight7', 'Lifestyle', 'uncommon', 'scale', 'Weigh-In Regular', 'Log bodyweight on 7 days', weightDays, 7),
+    A('protein7', 'Lifestyle', 'uncommon', 'nutrition', 'Protein Pro', 'Log protein on 7 days', proteinDays, 7),
+    A('logs50', 'Lifestyle', 'rare', 'journal', 'Data Nerd', 'Log 50 sleep / weight / protein days', logDays, 50),
     // Ranks & levels
-    A('silver', 'Progress', 'shield-half', 'Silver Lifter', 'Reach Silver rank on any lift', topTier + 1, 2),
-    A('gold', 'Progress', 'shield-checkmark', 'Gold Standard', 'Reach Gold rank on any lift', topTier + 1, 3),
-    A('plat', 'Progress', 'prism', 'Platinum Club', 'Reach Platinum rank on any lift', topTier + 1, 4),
-    A('diamond', 'Progress', 'diamond', 'Diamond Hands', 'Reach Diamond rank on any lift', topTier + 1, 5),
-    A('lv5', 'Progress', 'trending-up', 'Level 5', 'Reach level 5', level, 5),
-    A('lv10', 'Progress', 'podium', 'Level 10', 'Reach level 10', level, 10),
-    A('lv20', 'Progress', 'rocket', 'Level 20', 'Reach level 20', level, 20),
+    A('silver', 'Progress', 'uncommon', 'shield-half', 'Silver Lifter', 'Reach Silver rank on any lift', topTier + 1, 2),
+    A('gold', 'Progress', 'rare', 'shield-checkmark', 'Gold Standard', 'Reach Gold rank on any lift', topTier + 1, 3),
+    A('plat', 'Progress', 'epic', 'prism', 'Platinum Club', 'Reach Platinum rank on any lift', topTier + 1, 4),
+    A('diamond', 'Progress', 'legendary', 'diamond', 'Diamond Hands', 'Reach Diamond rank on any lift', topTier + 1, 5),
+    A('lv5', 'Progress', 'rare', 'trending-up', 'Level 5', 'Reach level 5', level, 5),
+    A('lv10', 'Progress', 'epic', 'podium', 'Level 10', 'Reach level 10', level, 10),
+    A('lv20', 'Progress', 'legendary', 'rocket', 'Level 20', 'Reach level 20', level, 20),
     // Kat
-    A('catname', 'Kat', 'paw', 'Naming Ceremony', 'Give your Kat a name', extras.catNamed ? 1 : 0, 1),
-    A('cat3', 'Kat', 'shirt', 'Fashion Kat', 'Own 3 cosmetics', extras.catItems || 0, 3),
-    A('cat10', 'Kat', 'sparkles', 'Wardrobe Master', 'Own 10 cosmetics', extras.catItems || 0, 10)
+    A('catname', 'Kat', 'common', 'paw', 'Naming Ceremony', 'Give your Kat a name', extras.catNamed ? 1 : 0, 1),
+    A('cat3', 'Kat', 'uncommon', 'shirt', 'Fashion Kat', 'Own 3 cosmetics', extras.catItems || 0, 3),
+    A('cat10', 'Kat', 'epic', 'sparkles', 'Wardrobe Master', 'Own 10 cosmetics', extras.catItems || 0, 10)
   ];
+
+  const achievementCoins = achievements.reduce((sum, a) => sum + (a.unlocked ? a.coins : 0), 0);
 
   return {
     xp, level, xpInto: xp - base, xpSpan: next - base, title: titleForLevel(level), xpBreakdown,
     stats: { sessions, sets, volume, prs, bestStreak, bestWeekDays, reps },
     currentStreak, multiplier, nextTier: nextStreakTier(currentStreak),
-    achievements, ranks, bodyWeight: bw
+    achievements, achievementCoins, ranks, bodyWeight: bw
   };
 }
 
@@ -339,6 +355,10 @@ const buildStyles = () => StyleSheet.create({
   filterChip: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: THEME.border, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12, marginRight: 6, backgroundColor: THEME.surface },
   filterChipOn: { borderColor: THEME.accent, backgroundColor: THEME.accentMuted },
   filterChipText: { color: THEME.textMuted, fontSize: 12, fontWeight: '800' },
+  achTierPill: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2 },
+  achTierText: { fontSize: 10, fontWeight: '900', marginLeft: 3, ...TABULAR_NUMS },
+  monsterScanBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.accent, borderRadius: 12, paddingVertical: 12, marginRight: 8 },
+  monsterColBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.surfaceLight, borderWidth: 1, borderColor: THEME.borderStrong, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14 },
   achRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: THEME.surface, borderWidth: 1, borderColor: THEME.border, borderRadius: 12, padding: 12, marginBottom: 8 },
   achRowOn: { borderColor: THEME.borderStrong, backgroundColor: THEME.surfaceLight },
   achIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: THEME.surfaceRaised, borderWidth: 1, borderColor: THEME.border, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
@@ -667,11 +687,17 @@ function AchievementsModal({ visible, onClose, achievements }) {
                   <View style={{ flex: 1 }}>
                     <View style={s.between}>
                       <Text style={[s.achRowTitle, !a.unlocked && { color: THEME.textMuted }]} numberOfLines={1}>{a.title}</Text>
-                      {a.unlocked
-                        ? <Ionicons name="checkmark-circle" size={18} color={THEME.success} />
-                        : <Text style={s.achRowCount}>{fmtNum(Math.min(a.value, a.target))}/{fmtNum(a.target)}</Text>}
+                      <View style={s.row}>
+                        <View style={[s.achTierPill, { borderColor: a.tierInfo.color, backgroundColor: withAlpha(a.tierInfo.color, 0.14) }]}>
+                          <Coin size={11} />
+                          <Text style={[s.achTierText, { color: a.tierInfo.color }]}>+{a.coins}</Text>
+                        </View>
+                        {a.unlocked
+                          ? <Ionicons name="checkmark-circle" size={18} color={THEME.success} style={{ marginLeft: 6 }} />
+                          : <Text style={[s.achRowCount, { marginLeft: 6 }]}>{fmtNum(Math.min(a.value, a.target))}/{fmtNum(a.target)}</Text>}
+                      </View>
                     </View>
-                    <Text style={s.muted}>{a.desc}</Text>
+                    <Text style={s.muted}>{a.tierInfo.label} · {a.desc}</Text>
                     {!a.unlocked ? <View style={s.barTrack}><View style={[s.barFill, { width: `${pct * 100}%`, backgroundColor: THEME.accent }]} /></View> : null}
                   </View>
                 </View>
@@ -783,16 +809,25 @@ function WardrobeModal({ visible, onClose, cat, onCatChange, balance }) {
 }
 
 // ---------- profile ----------
-export function ProfileModal({ visible, onClose, profile, onThemeChange, cat, onCatChange }) {
+export function ProfileModal({
+  visible, onClose, profile, onThemeChange, cat, onCatChange,
+  extraCoins = 0, monsterState, todayDateStr, onScanMonster,
+  packPhotoUri, packModalVisible, onClosePackModal, onAddMonsterCard, onSellMonsterCard
+}) {
   const [themeMsg, setThemeMsg] = useState('');
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [moodIdx, setMoodIdx] = useState(0);
   const [showAch, setShowAch] = useState(false);
   const [showShop, setShowShop] = useState(false);
+  const [showBinder, setShowBinder] = useState(false);
   if (!profile) return null;
   const catData = cat || defaultCat();
-  const balance = Math.max(0, totalCoinsEarned(profile.level) - coinsSpent(catData));
+  const mState = monsterState || defaultMonsterState();
+  const scansToday = (mState.scansByDate && todayDateStr && mState.scansByDate[todayDateStr]) || 0;
+  const scansLeft = Math.max(0, MAX_MONSTER_SCANS_PER_DAY - scansToday);
+  const monsterOwnedCount = Object.keys(mState.collection || {}).filter((id) => mState.collection[id] > 0).length;
+  const balance = Math.max(0, totalCoinsEarned(profile.level) + (profile.achievementCoins || 0) + (extraCoins || 0) - coinsSpent(catData));
   const unlockedList = profile.achievements.filter((a) => a.unlocked);
   const unlocked = unlockedList.length;
   const nextUp = profile.achievements
@@ -853,6 +888,43 @@ export function ProfileModal({ visible, onClose, profile, onThemeChange, cat, on
                 <Ionicons name="shirt" size={16} color="#FFF" />
                 <Text style={s.btnText}>  Wardrobe & Shop</Text>
               </TouchableOpacity>
+            </View>
+
+            {/* Monster Collection */}
+            <View style={s.card}>
+              <View style={s.between}>
+                <View>
+                  <Text style={s.cardTitle}>Monster Collection</Text>
+                  <Text style={s.muted}>{monsterOwnedCount}/{MONSTER_CARDS.length} cards · {scansToday}/{MAX_MONSTER_SCANS_PER_DAY} scans today</Text>
+                </View>
+                <View style={s.achMini}>
+                  <Ionicons name="flash" size={18} color="#39E639" />
+                </View>
+              </View>
+              <View style={[s.xpTrack, { marginTop: 10 }]}>
+                <View style={[s.xpFill, { width: `${(monsterOwnedCount / MONSTER_CARDS.length) * 100}%`, backgroundColor: '#39E639' }]} />
+              </View>
+              <View style={{ flexDirection: 'row', marginTop: 14 }}>
+                <TouchableOpacity
+                  style={[s.monsterScanBtn, scansLeft <= 0 && { backgroundColor: THEME.surfaceRaised, opacity: 0.65 }]}
+                  onPress={() => onScanMonster && onScanMonster()}
+                  disabled={scansLeft <= 0}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="camera" size={16} color={scansLeft > 0 ? '#FFF' : THEME.textMuted} />
+                  <Text style={[s.btnText, { marginLeft: 6 }, scansLeft <= 0 && { color: THEME.textMuted }]}>
+                    {scansLeft > 0 ? `Scan Monster (${scansLeft})` : 'Limit Reached'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={s.monsterColBtn}
+                  onPress={() => setShowBinder(true)}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="albums" size={16} color={THEME.text} />
+                  <Text style={[s.viewAllText, { marginLeft: 6, marginRight: 0 }]}>Collection</Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
             {/* Level */}
@@ -996,6 +1068,15 @@ export function ProfileModal({ visible, onClose, profile, onThemeChange, cat, on
       </View>
       <AchievementsModal visible={showAch} onClose={() => setShowAch(false)} achievements={profile.achievements} />
       <WardrobeModal visible={showShop} onClose={() => setShowShop(false)} cat={catData} onCatChange={(c) => onCatChange && onCatChange(c)} balance={balance} />
+      <MonsterBinderModal visible={showBinder} onClose={() => setShowBinder(false)} monsterState={mState} />
+      <MonsterPackModal
+        visible={!!packModalVisible}
+        onClose={() => onClosePackModal && onClosePackModal()}
+        photoUri={packPhotoUri}
+        monsterState={mState}
+        onAddCard={(card) => onAddMonsterCard && onAddMonsterCard(card)}
+        onSellCard={(card) => onSellMonsterCard && onSellMonsterCard(card)}
+      />
     </Modal>
   );
 }

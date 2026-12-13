@@ -21,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { THEME, withAlpha, applyTheme, FONT_DISPLAY, FONT_MONO, TABULAR_NUMS } from './theme';
 import { computeProfile, rebuildProfileStyles, LevelPill, StreakBadge, MuscleMap, ProfileModal, WorkoutCompleteModal, buildSessionSummary, streakMultiplier } from './Profile';
 import { defaultCat, sanitizeCat, coinsForLevel } from './Cat';
+import { MONSTER_RARITY, MAX_MONSTER_SCANS_PER_DAY, defaultMonsterState, sanitizeMonsterState } from './Monster';
 
 // Prefer Expo/community safe-area insets — RN SafeAreaView often draws a white top hairline on iOS
 let useSafeAreaInsets = () => ({
@@ -365,7 +366,9 @@ const STORAGE_KEYS = {
   PROTEIN_LOG: '@kat_tracker_protein_log_v1',
   MONTHLY_PHOTOS: '@kat_tracker_monthly_photos_v1',
   PHOTO_PROMPT_MONTH: '@kat_tracker_photo_prompt_month_v1',
-  CAT: '@kat_tracker_cat_v1'
+  CAT: '@kat_tracker_cat_v1',
+  MONSTER: '@kat_tracker_monster_v1',
+  PR_COINS: '@kat_tracker_pr_coins_v1'
 };
 
 // In-progress (unsaved) workout draft. Written on every change so a reload,
@@ -754,6 +757,14 @@ const getExerciseRecords = (historyObj, exerciseName) => {
   });
   if (maxWeight <= 0 && e1rm <= 0) return null;
   return { maxWeight, e1rm };
+};
+
+const matchBig3Lift = (name = '') => {
+  const n = String(name || '').toLowerCase().trim();
+  if ((/bench press/.test(n) || /^bench$/.test(n)) && !/incline|decline|dumbbell|machine|close|smith/.test(n)) return 'bench';
+  if (/\bsquat/.test(n) && !/split|bulgarian|hack|front|goblet|overhead|machine/.test(n)) return 'squat';
+  if (/deadlift/.test(n) && !/romanian|stiff|rdl|trap|single/.test(n)) return 'deadlift';
+  return null;
 };
 
 const isNewRecord = (set, records) => {
@@ -1393,6 +1404,10 @@ export default function App() {
   const [prBanner, setPrBanner] = useState(null);
   const [profileVisible, setProfileVisible] = useState(false);
   const [cat, setCat] = useState(defaultCat());
+  const [monsterState, setMonsterState] = useState(defaultMonsterState());
+  const [prCoinBank, setPrCoinBank] = useState({ best: { bench: 0, squat: 0, deadlift: 0 }, coins: 0 });
+  const [monsterPackVisible, setMonsterPackVisible] = useState(false);
+  const [monsterPackPhotoUri, setMonsterPackPhotoUri] = useState(null);
   const [, setThemeVersion] = useState(0);
   const [logLimit, setLogLimit] = useState(25);
   const [completeData, setCompleteData] = useState(null);
@@ -1491,6 +1506,8 @@ export default function App() {
         storedMonthlyPhotos,
         storedPhotoPromptMonth,
         storedCat,
+        storedMonster,
+        storedPrCoins,
         draft
       ] = await Promise.all([
         AsyncStorage.getItem(STORAGE_KEYS.ROUTINES),
@@ -1509,6 +1526,8 @@ export default function App() {
         AsyncStorage.getItem(STORAGE_KEYS.MONTHLY_PHOTOS),
         AsyncStorage.getItem(STORAGE_KEYS.PHOTO_PROMPT_MONTH),
         AsyncStorage.getItem(STORAGE_KEYS.CAT),
+        AsyncStorage.getItem(STORAGE_KEYS.MONSTER),
+        AsyncStorage.getItem(STORAGE_KEYS.PR_COINS),
         readActiveWorkoutDraft()
       ]);
 
@@ -1529,7 +1548,26 @@ export default function App() {
       if (storedHistory) setHistory(JSON.parse(storedHistory));
       if (storedCustomEx) setCustomExercisePool(JSON.parse(storedCustomEx));
       if (storedCustomMuscles) setCustomExerciseMuscles(JSON.parse(storedCustomMuscles));
-      if (storedPrs) setPrs(JSON.parse(storedPrs));
+      const parsedPrs = storedPrs ? JSON.parse(storedPrs) : [];
+      if (storedPrs) setPrs(parsedPrs);
+      if (storedPrCoins) {
+        const parsedBank = JSON.parse(storedPrCoins);
+        setPrCoinBank({
+          best: { bench: 0, squat: 0, deadlift: 0, ...(parsedBank?.best || {}) },
+          coins: Math.max(0, parseInt(parsedBank?.coins, 10) || 0)
+        });
+      } else {
+        const best = { bench: 0, squat: 0, deadlift: 0 };
+        parsedPrs.forEach((pr) => {
+          const lift = matchBig3Lift(pr.exercise);
+          const w = parseFloat(pr.weight) || 0;
+          if (lift && w > best[lift]) best[lift] = w;
+        });
+        const initialCoins = Math.floor(best.bench) + Math.floor(best.squat) + Math.floor(best.deadlift);
+        const seededBank = { best, coins: initialCoins };
+        setPrCoinBank(seededBank);
+        saveData(STORAGE_KEYS.PR_COINS, seededBank);
+      }
       if (storedRecoveryWindows) {
         setRecoveryWindows({ ...DEFAULT_RECOVERY_HOURS, ...JSON.parse(storedRecoveryWindows) });
       }
@@ -1563,6 +1601,7 @@ export default function App() {
       if (storedMonthlyPhotos) setMonthlyPhotos(JSON.parse(storedMonthlyPhotos));
       if (storedPhotoPromptMonth) setPhotoPromptMonth(JSON.parse(storedPhotoPromptMonth));
       if (storedCat) setCat(sanitizeCat(JSON.parse(storedCat)));
+      if (storedMonster) setMonsterState(sanitizeMonsterState(JSON.parse(storedMonster)));
 
       if (draft) {
         // Tell the routine-init effect this routine's logs are already populated
@@ -2300,6 +2339,30 @@ export default function App() {
       const after = computeProfile(updatedHistory, { sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight, catNamed: !!cat.name, catItems: cat.owned.length });
       let coinsGained = 0;
       for (let lv = before.level + 1; lv <= after.level; lv += 1) coinsGained += coinsForLevel(lv);
+      const nextBest = { ...(prCoinBank?.best || { bench: 0, squat: 0, deadlift: 0 }) };
+      let prLiftCoins = 0;
+      const sessionLiftMax = {};
+      structuredExercises.forEach((ex) => {
+        const lift = matchBig3Lift(ex.name);
+        if (!lift) return;
+        getWorkingPerformedSets(ex.sets).forEach((st) => {
+          const w = parseFloat(st.weight) || 0;
+          if (w > (sessionLiftMax[lift] || 0)) sessionLiftMax[lift] = w;
+        });
+      });
+      Object.keys(sessionLiftMax).forEach((lift) => {
+        const w = sessionLiftMax[lift];
+        if (w > (nextBest[lift] || 0)) {
+          prLiftCoins += Math.floor(w);
+          nextBest[lift] = w;
+        }
+      });
+      if (prLiftCoins > 0) {
+        const nextBank = { best: nextBest, coins: (prCoinBank?.coins || 0) + prLiftCoins };
+        setPrCoinBank(nextBank);
+        saveData(STORAGE_KEYS.PR_COINS, nextBank);
+        coinsGained += prLiftCoins;
+      }
       setCompleteData({
         summary: buildSessionSummary(newSession, targetDate, prCount),
         xpGained: Math.max(0, after.xp - before.xp),
@@ -2481,9 +2544,26 @@ export default function App() {
     setPrs(updated);
     saveData(STORAGE_KEYS.PRS, updated);
 
+    let earnedCoins = 0;
+    const lift = matchBig3Lift(newPr.exercise);
+    if (lift && newPr.weight > (prCoinBank?.best?.[lift] || 0)) {
+      earnedCoins = Math.floor(newPr.weight);
+      const nextBank = {
+        best: { ...(prCoinBank?.best || { bench: 0, squat: 0, deadlift: 0 }), [lift]: newPr.weight },
+        coins: (prCoinBank?.coins || 0) + earnedCoins
+      };
+      setPrCoinBank(nextBank);
+      saveData(STORAGE_KEYS.PR_COINS, nextBank);
+    }
+
     setNewPrExName('');
     setNewPrWeight('');
-    Alert.alert('PR Saved', 'Personal record saved.');
+    Alert.alert(
+      'PR Saved',
+      earnedCoins > 0
+        ? `Personal record saved! +${earnedCoins} coins for your Kat!`
+        : 'Personal record saved.'
+    );
   };
 
   const handleDeletePR = (id) => {
@@ -2902,6 +2982,99 @@ export default function App() {
     } catch (saveErr) {
       Alert.alert('Save failed', 'Could not save photo. Try a smaller image.');
     }
+  };
+
+  const handleScanMonster = async () => {
+    const today = getLocalDateString();
+    const usedToday = monsterState?.scansByDate?.[today] || 0;
+    if (usedToday >= MAX_MONSTER_SCANS_PER_DAY) {
+      Alert.alert('Daily Limit Reached', `You already scanned ${MAX_MONSTER_SCANS_PER_DAY} Monster cans today. Come back tomorrow!`);
+      return;
+    }
+    if (photoPicking) return;
+    setPhotoPicking(true);
+    const unlockTimer = setTimeout(() => setPhotoPicking(false), 20000);
+    try {
+      let asset = null;
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        asset = await new Promise((resolve) => {
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.accept = 'image/*';
+          input.capture = 'environment';
+          input.style.display = 'none';
+          let settled = false;
+          const finish = (value) => {
+            if (settled) return;
+            settled = true;
+            try { document.body.removeChild(input); } catch (e) {}
+            resolve(value);
+          };
+          input.onchange = () => {
+            const file = input.files && input.files[0];
+            if (!file) return finish(null);
+            resolve({ uri: URL.createObjectURL(file) });
+            settled = true;
+            try { document.body.removeChild(input); } catch (e) {}
+          };
+          input.oncancel = () => finish(null);
+          document.body.appendChild(input);
+          input.click();
+        });
+      } else if (ImagePicker?.launchCameraAsync || ImagePicker?.launchImageLibraryAsync) {
+        const camPerm = ImagePicker.launchCameraAsync
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : { granted: false };
+        const mediaTypes =
+          ImagePicker.MediaTypeOptions?.Images ??
+          ImagePicker.MediaType?.Images ??
+          'images';
+        const opts = { mediaTypes, quality: 0.6, allowsEditing: false, exif: false, base64: false };
+        const result = camPerm.granted && ImagePicker.launchCameraAsync
+          ? await ImagePicker.launchCameraAsync(opts)
+          : await ImagePicker.launchImageLibraryAsync(opts);
+        if (!result?.canceled && result?.assets?.[0]?.uri) asset = result.assets[0];
+      } else {
+        Alert.alert('Camera unavailable', 'Use Expo Go on your phone or select an image on web.');
+      }
+
+      if (!asset?.uri) return;
+      const nextMonster = sanitizeMonsterState({
+        ...monsterState,
+        scansByDate: { ...(monsterState?.scansByDate || {}), [today]: usedToday + 1 }
+      });
+      setMonsterState(nextMonster);
+      saveData(STORAGE_KEYS.MONSTER, nextMonster);
+      setMonsterPackPhotoUri(asset.uri);
+      setMonsterPackVisible(true);
+    } catch (e) {
+      Alert.alert('Scanner error', e?.message || 'Could not open camera.');
+    } finally {
+      clearTimeout(unlockTimer);
+      setPhotoPicking(false);
+    }
+  };
+
+  const handleAddMonsterCard = (card) => {
+    if (!card) return;
+    const prev = monsterState?.collection?.[card.id] || 0;
+    const nextMonster = sanitizeMonsterState({
+      ...monsterState,
+      collection: { ...(monsterState?.collection || {}), [card.id]: prev + 1 }
+    });
+    setMonsterState(nextMonster);
+    saveData(STORAGE_KEYS.MONSTER, nextMonster);
+  };
+
+  const handleSellMonsterCard = (card) => {
+    if (!card) return;
+    const sellVal = MONSTER_RARITY[card.rarity]?.sell || 0;
+    const nextMonster = sanitizeMonsterState({
+      ...monsterState,
+      soldCoins: (monsterState?.soldCoins || 0) + sellVal
+    });
+    setMonsterState(nextMonster);
+    saveData(STORAGE_KEYS.MONSTER, nextMonster);
   };
 
   const pickMonthlyPhoto = async (fromCamera, monthKeyOverride) => {
@@ -5509,7 +5682,23 @@ export default function App() {
         </View>
       </Modal>
 
-      <ProfileModal onThemeChange={handleThemeChange} visible={profileVisible} onClose={() => setProfileVisible(false)} profile={profile} cat={cat} onCatChange={handleCatChange} />
+      <ProfileModal
+        onThemeChange={handleThemeChange}
+        visible={profileVisible}
+        onClose={() => setProfileVisible(false)}
+        profile={profile}
+        cat={cat}
+        onCatChange={handleCatChange}
+        extraCoins={(prCoinBank?.coins || 0) + (monsterState?.soldCoins || 0)}
+        monsterState={monsterState}
+        todayDateStr={getLocalDateString()}
+        onScanMonster={handleScanMonster}
+        packPhotoUri={monsterPackPhotoUri}
+        packModalVisible={monsterPackVisible}
+        onClosePackModal={() => setMonsterPackVisible(false)}
+        onAddMonsterCard={handleAddMonsterCard}
+        onSellMonsterCard={handleSellMonsterCard}
+      />
       <WorkoutCompleteModal data={completeData} onClose={() => setCompleteData(null)} />
 
       <Modal visible={weeklyReportVisible} animationType="slide" transparent>
