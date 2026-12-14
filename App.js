@@ -373,13 +373,12 @@ const STORAGE_KEYS = {
 };
 
 const CURRENT_UPDATE = {
-  id: '2026-12-14-monster-v2',
-  badge: 'BIG UPDATE',
-  title: "Monster TCG 2.0",
+  id: '2026-12-14-pull-rates',
+  badge: 'BALANCE UPDATE',
+  title: "Monster Pull Rates Buffed",
   items: [
-    { icon: 'flash-outline', text: 'Buy 3-card Monster Packs (25 coins, no limit) + Holo & 3 new Secret Rares' },
-    { icon: 'gift-outline', text: 'Session reward packs now guarantee 3 Holofoil or Secret Rare cards' },
-    { icon: 'albums-outline', text: 'Series 1 & 2 binder with rarity sections, Holo view & 1,000-coin Secret achievements' }
+    { icon: 'sparkles-outline', text: 'Buffed pack pull rates: Epic is now 1 in 10 & Legendary is 1 in 20' },
+    { icon: 'layers-outline', text: 'Rebalanced Rare & Uncommon odds for smoother binder progress' }
   ]
 };
 
@@ -3147,7 +3146,17 @@ export default function App() {
   };
 
   const handleRedeemCode = (rawCode) => {
-    if (String(rawCode || '').trim().toLowerCase() !== 'cosmo') {
+    const code = String(rawCode || '').trim().toLowerCase();
+    if (code === '100') {
+      const nextMonster = sanitizeMonsterState({
+        ...monsterState,
+        bonusCoins: (monsterState?.bonusCoins || 0) + 100
+      });
+      setMonsterState(nextMonster);
+      saveData(STORAGE_KEYS.MONSTER, nextMonster);
+      return { ok: true, msg: '+100 coins added!' };
+    }
+    if (code !== 'cosmo') {
       return { ok: false, msg: 'Invalid code' };
     }
     if (monsterState?.cosmoUnlocked) {

@@ -14,12 +14,12 @@ export const SECRET_PULL_CHANCE = 0.001; // 1 in 1000 (last slot only)
 export const HOLO_PULL_CHANCE = 0.2; // 1 in 5 (5x rarer than normal)
 
 export const MONSTER_RARITY = {
-  secret:    { id: 'secret',    label: 'Secret Rare', color: '#EC4899', sell: 1000, weight: 0,    order: 0 },
-  legendary: { id: 'legendary', label: 'Legendary',   color: '#D97706', sell: 50,   weight: 2.5,  order: 1 },
-  epic:      { id: 'epic',      label: 'Epic',        color: '#9333EA', sell: 30,   weight: 7,    order: 2 },
-  rare:      { id: 'rare',      label: 'Rare',        color: '#2563EB', sell: 20,   weight: 14,   order: 3 },
-  uncommon:  { id: 'uncommon',  label: 'Uncommon',    color: '#16A34A', sell: 10,   weight: 28,   order: 4 },
-  common:    { id: 'common',    label: 'Common',      color: '#9CA3AF', sell: 5,    weight: 48.5, order: 5 }
+  secret:    { id: 'secret',    label: 'Secret Rare', color: '#EC4899', sell: 1000, weight: 0,  order: 0 },
+  legendary: { id: 'legendary', label: 'Legendary',   color: '#D97706', sell: 50,   weight: 5,  order: 1 },
+  epic:      { id: 'epic',      label: 'Epic',        color: '#9333EA', sell: 30,   weight: 10, order: 2 },
+  rare:      { id: 'rare',      label: 'Rare',        color: '#2563EB', sell: 20,   weight: 17, order: 3 },
+  uncommon:  { id: 'uncommon',  label: 'Uncommon',    color: '#16A34A', sell: 10,   weight: 28, order: 4 },
+  common:    { id: 'common',    label: 'Common',      color: '#9CA3AF', sell: 5,    weight: 40, order: 5 }
 };
 
 export const cardSellPrice = (card, isHolo = false) => {
