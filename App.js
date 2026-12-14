@@ -559,9 +559,12 @@ const getSessionWorkingSetsAndVolume = (session) => {
   return { sets, volume: Math.round(volume) };
 };
 
+const sessionIsRest = (session) => session?.type === 'rest' || !!session?.isRest;
+const sessionCountsForStreak = (session) => sessionHasPerformedWork(session) || sessionIsRest(session);
+
 const getGymDayStreak = (historyObj = {}) => {
   const hasWorkout = (dateStr) =>
-    getSessionsForDate(historyObj, dateStr).some(sessionHasPerformedWork);
+    getSessionsForDate(historyObj, dateStr).some(sessionCountsForStreak);
   const cursor = new Date();
   const todayStr = getLocalDateString(cursor);
   if (!hasWorkout(todayStr)) {
@@ -1403,6 +1406,7 @@ export default function App() {
   const [photoPicking, setPhotoPicking] = useState(false);
   const [prBanner, setPrBanner] = useState(null);
   const [profileVisible, setProfileVisible] = useState(false);
+  const [restConfirmVisible, setRestConfirmVisible] = useState(false);
   const [cat, setCat] = useState(defaultCat());
   const [monsterState, setMonsterState] = useState(defaultMonsterState());
   const [prCoinBank, setPrCoinBank] = useState({ best: { bench: 0, squat: 0, deadlift: 0 }, coins: 0 });
@@ -1650,6 +1654,29 @@ export default function App() {
   const isTodayCompleted = useMemo(() => {
     return todayHistorySessions.some(sessionHasPerformedWork) && !isEditingSavedWorkout;
   }, [todayHistorySessions, isEditingSavedWorkout]);
+
+  const isTodayRestLogged = useMemo(() => {
+    return todayHistorySessions.some(sessionIsRest);
+  }, [todayHistorySessions]);
+
+  const handleConfirmRestDay = () => {
+    const existing = getSessionsForDate(history, todayStr);
+    const restEntry = {
+      type: 'rest',
+      isRest: true,
+      routineName: 'Rest Day',
+      timestamp: Date.now(),
+      exercises: []
+    };
+    const updatedHistory = {
+      ...history,
+      [todayStr]: [...existing, restEntry]
+    };
+    setHistory(updatedHistory);
+    saveData(STORAGE_KEYS.HISTORY, updatedHistory);
+    setRestConfirmVisible(false);
+    haptic(10);
+  };
 
   const gymStreak = useMemo(() => getGymDayStreak(history), [history]);
   const bestGymWeek = useMemo(() => getBestGymWeek(history), [history]);
@@ -4092,25 +4119,52 @@ export default function App() {
                   </View>
                 )}
 
+                {!currentActiveRoutine && !isTodayCompleted && (
+                  isTodayRestLogged ? (
+                    <View style={[styles.toggleCard, { borderColor: withAlpha(THEME.success, 0.45) }]}>
+                      <View style={styles.toggleCenterBtn}>
+                        <Ionicons name="checkmark-circle" size={18} color={THEME.success} style={{ marginRight: 7 }} />
+                        <Text style={[styles.toggleText, { color: THEME.success }]}>Rest day logged · Streak protected</Text>
+                      </View>
+                    </View>
+                  ) : (
+                    <TouchableOpacity
+                      style={styles.toggleCard}
+                      activeOpacity={0.8}
+                      onPress={() => { haptic(8); setRestConfirmVisible(true); }}
+                    >
+                      <View style={styles.toggleCenterBtn}>
+                        <Ionicons name="moon-outline" size={16} color={THEME.accent} style={{ marginRight: 7 }} />
+                        <Text style={styles.toggleText}>Ready to log rest day?</Text>
+                      </View>
+                    </TouchableOpacity>
+                  )
+                )}
+
                 {currentActiveRoutine && (
                   <View style={styles.toggleCard}>
-                    <View style={styles.rowBetween}>
-                      <Text style={styles.toggleText}>Ready to log today's session?</Text>
-                      <TouchableOpacity
-                        style={[styles.checkbox, isGymDayChecked && styles.checkboxChecked]}
-                        onPress={() => {
-                          const next = !isGymDayChecked;
-                          setIsGymDayChecked(next);
-                          if (next) {
-                            beginWorkoutClock(workoutElapsedSeconds);
-                          } else {
-                            haltWorkoutClock(false);
-                          }
-                        }}
-                      >
-                        {isGymDayChecked && <Ionicons name="checkmark" size={16} color={THEME.text} />}
-                      </TouchableOpacity>
-                    </View>
+                    <TouchableOpacity
+                      style={styles.toggleCenterBtn}
+                      activeOpacity={0.8}
+                      onPress={() => {
+                        const next = !isGymDayChecked;
+                        setIsGymDayChecked(next);
+                        if (next) {
+                          beginWorkoutClock(workoutElapsedSeconds);
+                        } else {
+                          haltWorkoutClock(false);
+                        }
+                      }}
+                    >
+                      {isGymDayChecked && (
+                        <View style={[styles.checkbox, styles.checkboxChecked, { marginRight: 8 }]}>
+                          <Ionicons name="checkmark" size={14} color={THEME.text} />
+                        </View>
+                      )}
+                      <Text style={styles.toggleText}>
+                        {isGymDayChecked ? "Today's session active" : "Ready to log today's session?"}
+                      </Text>
+                    </TouchableOpacity>
 
                     {isGymDayChecked && (
                       <View style={{ marginTop: 16 }}>
@@ -5734,6 +5788,31 @@ export default function App() {
                 onPress={() => setRirPickerTarget(null)}
               >
                 <Text style={{ color: THEME.text }}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={restConfirmVisible} animationType="fade" transparent onRequestClose={() => setRestConfirmVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={{ backgroundColor: THEME.surface, borderRadius: 16, padding: 20, borderWidth: 1, borderColor: THEME.borderStrong, maxWidth: 340, alignSelf: 'center', width: '100%' }}>
+            <Text style={styles.modalTitle}>Log Rest Day?</Text>
+            <Text style={[styles.cardMutedText, { marginTop: 6, lineHeight: 20 }]}>
+              Are you sure you want to log a rest day for today? This keeps your streak alive.
+            </Text>
+            <View style={{ flexDirection: 'row', marginTop: 18 }}>
+              <TouchableOpacity
+                style={[styles.secondaryOutlineBtn, { flex: 1, marginTop: 0, marginRight: 10 }]}
+                onPress={() => setRestConfirmVisible(false)}
+              >
+                <Text style={styles.secondaryOutlineBtnText}>No</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.primaryButton, { flex: 1, marginTop: 0 }]}
+                onPress={handleConfirmRestDay}
+              >
+                <Text style={styles.primaryButtonText}>Yes</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -7705,10 +7784,18 @@ const buildStyles = () => StyleSheet.create({
     borderWidth: 1,
     borderColor: THEME.border,
   },
+  toggleCenterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 3,
+    width: '100%',
+  },
   toggleText: {
     color: THEME.text,
     fontSize: 14,
     fontWeight: '600',
+    textAlign: 'center',
   },
   checkbox: {
     width: 22,

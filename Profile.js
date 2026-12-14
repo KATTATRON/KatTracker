@@ -122,8 +122,10 @@ export function computeProfile(history, extras = {}) {
   dates.forEach((dateStr) => {
     const daySessions = sessionsOf(history, dateStr);
     let dayHadWork = false;
+    let dayHadRest = false;
     let dayBaseXp = 0;
     daySessions.forEach((session) => {
+      if (session?.type === 'rest' || session?.isRest) dayHadRest = true;
       const exs = (session.exercises || []).filter((ex) => performedSets(ex.sets).length > 0);
       if (!exs.length) return;
       dayHadWork = true;
@@ -166,14 +168,16 @@ export function computeProfile(history, extras = {}) {
         records[k] = { maxWeight: Math.max(p.maxWeight, sessionRecs[k].maxWeight), e1rm: Math.max(p.e1rm, sessionRecs[k].e1rm) };
       });
     });
-    if (dayHadWork) {
+    if (dayHadWork || dayHadRest) {
       const dn = dayNum(dateStr);
       gymDays.push(dn);
       runAtDay = prevDay !== null && dn === prevDay + 1 ? runAtDay + 1 : 1;
       prevDay = dn;
-      bonusXp += dayBaseXp * (streakMultiplier(runAtDay) - 1);
-      const wk = mondayKey(dateStr);
-      weekDays[wk] = (weekDays[wk] || 0) + 1;
+      if (dayHadWork) {
+        bonusXp += dayBaseXp * (streakMultiplier(runAtDay) - 1);
+        const wk = mondayKey(dateStr);
+        weekDays[wk] = (weekDays[wk] || 0) + 1;
+      }
     }
   });
 
