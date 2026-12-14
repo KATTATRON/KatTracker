@@ -19,8 +19,8 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME, withAlpha, applyTheme, FONT_DISPLAY, FONT_MONO, TABULAR_NUMS } from './theme';
-import { computeProfile, rebuildProfileStyles, LevelPill, StreakBadge, MuscleMap, ProfileModal, WorkoutCompleteModal, buildSessionSummary, streakMultiplier } from './Profile';
-import { defaultCat, sanitizeCat, coinsForLevel } from './Cat';
+import { computeProfile, rebuildProfileStyles, LevelPill, StreakBadge, MuscleMap, ProfileView, WorkoutCompleteModal, buildSessionSummary, streakMultiplier } from './Profile';
+import { defaultCat, sanitizeCat, coinsForLevel, getAutoKatMood, CatMini } from './Cat';
 import { MONSTER_RARITY, MAX_MONSTER_SCANS_PER_DAY, defaultMonsterState, sanitizeMonsterState, MonsterPackModal } from './Monster';
 
 // Prefer Expo/community safe-area insets — RN SafeAreaView often draws a white top hairline on iOS
@@ -373,13 +373,13 @@ const STORAGE_KEYS = {
 };
 
 const CURRENT_UPDATE = {
-  id: '2026-12-14-monster-ach',
+  id: '2026-12-14-kat-tab',
   badge: 'NEW UPDATE',
   title: "What's New in KatTracker",
   items: [
-    { icon: 'trophy-outline', text: '7 new Monster Collection achievements across every rarity tier' },
-    { icon: 'moon-outline', text: 'Rest Day logging keeps your streak alive with a quick confirmation' },
-    { icon: 'gift-outline', text: 'Earn a Monster Pack every time you save a workout session' }
+    { icon: 'paw-outline', text: 'Profile moved to the middle of the bottom bar with your Kat as the icon' },
+    { icon: 'happy-outline', text: 'Your Kat now reacts to your training streak & rest days' },
+    { icon: 'fish-outline', text: 'Daily Kat Check-In on Today + feed your Kat once per hour' }
   ]
 };
 
@@ -1707,6 +1707,19 @@ export default function App() {
   };
 
   const gymStreak = useMemo(() => getGymDayStreak(history), [history]);
+
+  const daysSinceLastSession = useMemo(() => {
+    const dates = Object.keys(history || {}).filter((d) =>
+      getSessionsForDate(history, d).some(sessionCountsForStreak)
+    ).sort();
+    if (!dates.length) return null;
+    const last = dates[dates.length - 1];
+    const [ly, lm, ld] = last.split('-').map(Number);
+    const [ty, tm, td] = todayStr.split('-').map(Number);
+    const d1 = Date.UTC(ly, (lm || 1) - 1, ld || 1);
+    const d2 = Date.UTC(ty, (tm || 1) - 1, td || 1);
+    return Math.max(0, Math.round((d2 - d1) / 86400000));
+  }, [history, todayStr]);
   const bestGymWeek = useMemo(() => getBestGymWeek(history), [history]);
   const todayProtein = proteinLog[todayStr] != null ? Number(proteinLog[todayStr]) : 0;
   const proteinProgress = Math.max(0, Math.min(1, todayProtein / Math.max(1, proteinGoal)));
@@ -1797,6 +1810,56 @@ export default function App() {
     const clean = sanitizeCat(next);
     setCat(clean);
     saveData(STORAGE_KEYS.CAT, clean);
+  };
+
+  const katAutoMood = useMemo(
+    () => getAutoKatMood({ profile, isTodayCompleted, isTodayRestLogged, daysSinceLastSession }),
+    [profile, isTodayCompleted, isTodayRestLogged, daysSinceLastSession]
+  );
+
+  const isKatFedToday = useMemo(() => {
+    if (!cat?.lastFedAt) return false;
+    return getLocalDateString(new Date(cat.lastFedAt)) === todayStr;
+  }, [cat?.lastFedAt, todayStr]);
+
+  const dailyKatCheckInText = useMemo(() => {
+    const name = cat?.name ? cat.name : 'Your Kat';
+    const msgs = [
+      `Check in on ${cat?.name || 'your Kat'} today!`,
+      `${name} misses you — tap to visit`,
+      `${name} is waiting for a snack!`,
+      `Say hi to ${cat?.name || 'your Kat'} before you lift`,
+      `${name} wants to see today's gains!`
+    ];
+    const daySeed = Number(todayStr.replace(/-/g, '')) || 0;
+    return msgs[daySeed % msgs.length];
+  }, [cat?.name, todayStr]);
+
+  const handleFeedKat = () => {
+    const name = cat?.name ? cat.name : 'Your Kat';
+    const now = Date.now();
+    const diff = now - (cat?.lastFedAt || 0);
+    const cooldown = 60 * 60 * 1000;
+    if (diff < cooldown) {
+      const minsLeft = Math.max(1, Math.ceil((cooldown - diff) / 60000));
+      const fullMsgs = [
+        `${name} isn't hungry right now (${minsLeft}m left)`,
+        `${name} doesn't want food yet (${minsLeft}m)`,
+        `Still full from earlier! Try in ${minsLeft}m`,
+        `No thanks, ${cat?.name || 'your Kat'} is stuffed (${minsLeft}m left)`,
+        `${name} nudges the bowl away (${minsLeft}m left)`
+      ];
+      return { ok: false, msg: fullMsgs[Math.floor(Math.random() * fullMsgs.length)] };
+    }
+    const fedMsgs = [
+      `Yum! ${name} loved that snack!`,
+      `Purrr... ${name} is full & happy!`,
+      `${name} devours the treat!`,
+      `Happy Kat! See you in an hour`
+    ];
+    handleCatChange({ ...cat, lastFedAt: now, lastCheckInDate: todayStr });
+    haptic(10);
+    return { ok: true, msg: fedMsgs[Math.floor(Math.random() * fedMsgs.length)] };
   };
 
   const weeklySetsMatrix = useMemo(() => {
@@ -3597,8 +3660,8 @@ export default function App() {
             <Ionicons name="flash" size={16} color={THEME.accent} />
           </View>
           <Text style={styles.headerTitle}>KatTracker</Text>
-          <LevelPill profile={profile} onPress={() => { haptic(8); setProfileVisible(true); }} />
-          <StreakBadge profile={profile} onPress={() => { haptic(8); setProfileVisible(true); }} />
+          <LevelPill profile={profile} onPress={() => { haptic(8); setCurrentTab('profile'); }} />
+          <StreakBadge profile={profile} onPress={() => { haptic(8); setCurrentTab('profile'); }} />
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={styles.headerSubtitle}>{todayStr}</Text>
@@ -3621,6 +3684,7 @@ export default function App() {
             {[
               { id: 'today', label: 'Today', icon: 'today-outline', activeIcon: 'today' },
               { id: 'routines', label: 'Routines', icon: 'barbell-outline', activeIcon: 'barbell' },
+              { id: 'profile', label: 'Profile', isKat: true },
               { id: 'schedule', label: 'Schedule', icon: 'calendar-outline', activeIcon: 'calendar' },
               { id: 'history', label: 'History', icon: 'stats-chart-outline', activeIcon: 'stats-chart' },
             ].map((nav) => {
@@ -3635,11 +3699,15 @@ export default function App() {
                   }}
                 >
                   {active && <View style={styles.desktopNavActiveBar} />}
-                  <Ionicons
-                    name={active ? nav.activeIcon : nav.icon}
-                    size={18}
-                    color={active ? THEME.accent : THEME.textMuted}
-                  />
+                  {nav.isKat ? (
+                    <CatMini size={20} equipped={cat.equipped} mood={katAutoMood} active={active} />
+                  ) : (
+                    <Ionicons
+                      name={active ? nav.activeIcon : nav.icon}
+                      size={18}
+                      color={active ? THEME.accent : THEME.textMuted}
+                    />
+                  )}
                   <Text style={[styles.desktopNavLabel, active && styles.desktopNavLabelActive]}>
                     {nav.label}
                   </Text>
@@ -3671,7 +3739,7 @@ export default function App() {
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.desktopRailAction}
-              onPress={() => { haptic(8); setProfileVisible(true); }}
+              onPress={() => { haptic(8); setCurrentTab('profile'); }}
             >
               <Ionicons name="color-palette-outline" size={16} color={THEME.textMuted} />
               <Text style={styles.desktopRailActionText}>Profile & Theme</Text>
@@ -3687,6 +3755,25 @@ export default function App() {
         {currentTab === 'today' && (
           <View>
             <Text style={styles.viewTitle}>Today's Workout</Text>
+
+            {(!isKatFedToday && cat?.lastCheckInDate !== todayStr) ? (
+              <TouchableOpacity
+                style={styles.katCheckInBanner}
+                activeOpacity={0.85}
+                onPress={() => {
+                  haptic(8);
+                  handleCatChange({ ...cat, lastCheckInDate: todayStr });
+                  setCurrentTab('profile');
+                }}
+              >
+                <CatMini size={36} equipped={cat.equipped} mood={katAutoMood} active />
+                <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+                  <Text style={styles.katCheckInTitle}>{dailyKatCheckInText}</Text>
+                  <Text style={styles.katCheckInSub}>Tap to visit & feed your Kat</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={THEME.accent} />
+              </TouchableOpacity>
+            ) : null}
 
             <View style={styles.todayPaneRow}>
               <TouchableOpacity
@@ -4246,6 +4333,26 @@ export default function App() {
                 )}
               </>
             )}
+          </View>
+        )}
+
+        {currentTab === 'profile' && (
+          <View>
+            <Text style={styles.viewTitle}>Profile</Text>
+            <ProfileView
+              profile={profile}
+              onThemeChange={handleThemeChange}
+              cat={cat}
+              onCatChange={handleCatChange}
+              extraCoins={(prCoinBank?.coins || 0) + (monsterState?.soldCoins || 0) + (monsterState?.bonusCoins || 0)}
+              monsterState={monsterState}
+              todayDateStr={todayStr}
+              onScanMonster={handleScanMonster}
+              onRedeemCode={handleRedeemCode}
+              onOpenRewardPack={handleOpenRewardPack}
+              autoMood={katAutoMood}
+              onFeedKat={handleFeedKat}
+            />
           </View>
         )}
 
@@ -5874,20 +5981,7 @@ export default function App() {
         </View>
       </Modal>
 
-      <ProfileModal
-        onThemeChange={handleThemeChange}
-        visible={profileVisible}
-        onClose={() => setProfileVisible(false)}
-        profile={profile}
-        cat={cat}
-        onCatChange={handleCatChange}
-        extraCoins={(prCoinBank?.coins || 0) + (monsterState?.soldCoins || 0) + (monsterState?.bonusCoins || 0)}
-        monsterState={monsterState}
-        todayDateStr={getLocalDateString()}
-        onScanMonster={handleScanMonster}
-        onRedeemCode={handleRedeemCode}
-        onOpenRewardPack={handleOpenRewardPack}
-      />
+
       <WorkoutCompleteModal data={completeData} onClose={() => setCompleteData(null)} onOpenRewardPack={handleOpenRewardPack} />
       <MonsterPackModal
         visible={monsterPackVisible}
@@ -6138,6 +6232,11 @@ export default function App() {
           <TouchableOpacity style={styles.tabItem} onPress={() => setCurrentTab('routines')}>
             <Ionicons name={currentTab === 'routines' ? 'barbell' : 'barbell-outline'} size={20} color={currentTab === 'routines' ? THEME.accent : THEME.textMuted} />
             <Text style={[styles.tabLabel, currentTab === 'routines' && styles.tabLabelActive]}>Routines</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.tabItem} onPress={() => { haptic(6); setCurrentTab('profile'); }} accessibilityLabel="Profile">
+            <CatMini size={22} equipped={cat.equipped} mood={katAutoMood} active={currentTab === 'profile'} />
+            <Text style={[styles.tabLabel, currentTab === 'profile' && styles.tabLabelActive]}>Profile</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.tabItem} onPress={() => setCurrentTab('schedule')}>
@@ -7838,6 +7937,26 @@ const buildStyles = () => StyleSheet.create({
     marginBottom: 12,
     borderWidth: 1,
     borderColor: THEME.border,
+  },
+  katCheckInBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.surface,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: withAlpha(THEME.accent, 0.45),
+  },
+  katCheckInTitle: {
+    color: THEME.text,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  katCheckInSub: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    marginTop: 2,
   },
   toggleCenterBtn: {
     flexDirection: 'row',

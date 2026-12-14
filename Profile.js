@@ -366,7 +366,8 @@ const buildStyles = () => StyleSheet.create({
   catName: { color: THEME.text, fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: '900', letterSpacing: -0.3 },
   nameInput: { color: THEME.text, fontSize: 18, fontWeight: '800', backgroundColor: THEME.surfaceLight, borderWidth: 1, borderColor: THEME.accent, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, minWidth: 190, textAlign: 'center' },
   nameSave: { backgroundColor: THEME.accent, width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
-  wardrobeBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.accent, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 20, marginTop: 14, alignSelf: 'stretch' },
+  wardrobeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.accent, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14 },
+  feedBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: THEME.surfaceLight, borderWidth: 1, borderColor: THEME.borderStrong, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, marginRight: 8 },
   multBig: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: THEME.border, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10 },
   multBigText: { color: THEME.textMuted, fontWeight: '900', fontSize: 15, marginLeft: 5, ...TABULAR_NUMS },
   tierRow: { flexDirection: 'row', marginTop: 12, marginHorizontal: -3 },
@@ -480,9 +481,8 @@ export function LevelPill({ profile, onPress }) {
   const pct = Math.min(100, (profile.xpInto / profile.xpSpan) * 100);
   return (
     <TouchableOpacity style={s.pill} onPress={onPress} activeOpacity={0.8} accessibilityLabel="Open profile">
-      <Ionicons name="person-circle" size={16} color={THEME.accent} />
-      <Text style={s.pillName}>Profile</Text>
-      <View style={s.pillLv}><Text style={s.pillLvText}>LV {profile.level}</Text></View>
+      <Ionicons name="flash" size={12} color={THEME.accent} />
+      <Text style={s.pillLvText}> LV {profile.level}</Text>
       <View style={s.pillBar}><View style={[s.pillBarFill, { width: `${pct}%` }]} /></View>
     </TouchableOpacity>
   );
@@ -833,15 +833,24 @@ function WardrobeModal({ visible, onClose, cat, onCatChange, balance }) {
 }
 
 // ---------- profile ----------
-export function ProfileModal({
-  visible, onClose, profile, onThemeChange, cat, onCatChange,
+const MOOD_REACTIONS = {
+  excited: 'Fired up from your training!',
+  happy: 'Happy & ready to lift!',
+  sleepy: 'Getting sleepy... missing the gym',
+  grumpy: 'Grumpy! Waiting for your next session'
+};
+
+export function ProfileView({
+  profile, onThemeChange, cat, onCatChange,
   extraCoins = 0, monsterState, todayDateStr, onScanMonster,
-  onRedeemCode, onOpenRewardPack
+  onRedeemCode, onOpenRewardPack, autoMood = 'happy', onFeedKat
 }) {
   const [themeMsg, setThemeMsg] = useState('');
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
-  const [moodIdx, setMoodIdx] = useState(0);
+  const [moodOverride, setMoodOverride] = useState(null);
+  const [feedMsg, setFeedMsg] = useState('');
+  const [feedOk, setFeedOk] = useState(true);
   const [showAch, setShowAch] = useState(false);
   const [showShop, setShowShop] = useState(false);
   const [showBinder, setShowBinder] = useState(false);
@@ -849,6 +858,7 @@ export function ProfileModal({
   const [codeMsg, setCodeMsg] = useState('');
   if (!profile) return null;
   const catData = cat || defaultCat();
+  const activeMood = moodOverride || autoMood || 'happy';
   const mState = monsterState || defaultMonsterState();
   const scansToday = (mState.scansByDate && todayDateStr && mState.scansByDate[todayDateStr]) || 0;
   const cosmo = !!mState.cosmoUnlocked;
@@ -869,17 +879,21 @@ export function ProfileModal({
     if (onCatChange) onCatChange({ ...catData, name: n });
     setEditing(false);
   };
+  const cycleMood = () => {
+    const idx = MOODS.indexOf(activeMood);
+    setMoodOverride(MOODS[(idx + 1) % MOODS.length]);
+  };
+  const handleFeed = () => {
+    if (!onFeedKat) return;
+    const res = onFeedKat();
+    if (res?.msg) setFeedMsg(res.msg);
+    setFeedOk(!!res?.ok);
+    if (res?.ok) setMoodOverride('excited');
+  };
   const toNext = profile.nextTier ? profile.nextTier.days - profile.currentStreak : 0;
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={s.overlay}>
-        <View style={s.sheet}>
-          <View style={s.sheetHead}>
-            <Text style={s.sheetTitle}>Profile</Text>
-            <TouchableOpacity onPress={onClose} style={{ padding: 6 }}><Ionicons name="close" size={24} color={THEME.text} /></TouchableOpacity>
-          </View>
-          <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 12 }} showsVerticalScrollIndicator={false}>
+    <View>
             {/* Kat */}
             <View style={[s.card, { alignItems: 'center' }]}>
               <View style={[s.between, { width: '100%' }]}>
@@ -887,7 +901,7 @@ export function ProfileModal({
                 <Text style={s.muted}>+{coinsForLevel(profile.level + 1)} coins at LV {profile.level + 1}</Text>
               </View>
               <View style={{ marginTop: 12 }}>
-                <CatView size={196} equipped={catData.equipped} mood={MOODS[moodIdx]} onPress={() => setMoodIdx((moodIdx + 1) % MOODS.length)} />
+                <CatView size={196} equipped={catData.equipped} mood={activeMood} onPress={cycleMood} />
               </View>
               {editing ? (
                 <View style={[s.row, { marginTop: 12 }]}>
@@ -911,11 +925,22 @@ export function ProfileModal({
                   <Ionicons name="pencil" size={14} color={THEME.textMuted} style={{ marginLeft: 8 }} />
                 </TouchableOpacity>
               )}
-              <Text style={[s.muted, { marginTop: 4 }]}>Tap your Kat to change its mood</Text>
-              <TouchableOpacity style={s.wardrobeBtn} onPress={() => setShowShop(true)} activeOpacity={0.85}>
-                <Ionicons name="shirt" size={16} color="#FFF" />
-                <Text style={s.btnText}>  Wardrobe & Shop</Text>
-              </TouchableOpacity>
+              <Text style={[s.muted, { marginTop: 4 }]}>{MOOD_REACTIONS[activeMood] || 'Tap your Kat to change its mood'}</Text>
+              <View style={{ flexDirection: 'row', marginTop: 14, alignSelf: 'stretch' }}>
+                <TouchableOpacity style={s.feedBtn} onPress={handleFeed} activeOpacity={0.85} accessibilityLabel="Feed Kat">
+                  <Ionicons name="fish" size={16} color={THEME.accent} />
+                  <Text style={[s.btnText, { color: THEME.text, marginLeft: 6 }]}>Feed</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={s.wardrobeBtn} onPress={() => setShowShop(true)} activeOpacity={0.85}>
+                  <Ionicons name="shirt" size={16} color="#FFF" />
+                  <Text style={s.btnText}>  Wardrobe & Shop</Text>
+                </TouchableOpacity>
+              </View>
+              {feedMsg ? (
+                <Text style={[s.muted, { marginTop: 8, color: feedOk ? THEME.success : THEME.accent, fontWeight: '700', textAlign: 'center' }]}>
+                  {feedMsg}
+                </Text>
+              ) : null}
             </View>
 
             {/* Monster Collection */}
@@ -1136,13 +1161,29 @@ export function ProfileModal({
               </View>
               {codeMsg ? <Text style={[s.muted, { marginTop: 8, color: THEME.accent }]}>{codeMsg}</Text> : null}
             </View>
-          </ScrollView>
-        </View>
-      </View>
       <AchievementsModal visible={showAch} onClose={() => setShowAch(false)} achievements={profile.achievements} />
       <WardrobeModal visible={showShop} onClose={() => setShowShop(false)} cat={catData} onCatChange={(c) => onCatChange && onCatChange(c)} balance={balance} />
       <MonsterBinderModal visible={showBinder} onClose={() => setShowBinder(false)} monsterState={mState} />
+    </View>
+  );
+}
 
+export function ProfileModal(props) {
+  const { visible, onClose } = props;
+  if (!props.profile) return null;
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <View style={s.overlay}>
+        <View style={s.sheet}>
+          <View style={s.sheetHead}>
+            <Text style={s.sheetTitle}>Profile</Text>
+            <TouchableOpacity onPress={onClose} style={{ padding: 6 }}><Ionicons name="close" size={24} color={THEME.text} /></TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 12 }} showsVerticalScrollIndicator={false}>
+            <ProfileView {...props} />
+          </ScrollView>
+        </View>
+      </View>
     </Modal>
   );
 }

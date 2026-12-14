@@ -506,7 +506,7 @@ CATALOG.forEach((it) => { ITEM_BY_ID[`${it.slot}:${it.id}`] = it; });
 export const keyOf = (slot, id) => `${slot}:${id}`;
 
 // ---------- cat state ----------
-export const defaultCat = () => ({ name: '', owned: [], equipped: { skin: 'classic', bg: 'teal' } });
+export const defaultCat = () => ({ name: '', owned: [], equipped: { skin: 'classic', bg: 'teal' }, lastFedAt: 0, lastCheckInDate: '' });
 export const sanitizeCat = (raw) => {
   const base = defaultCat();
   if (!raw || typeof raw !== 'object') return base;
@@ -516,7 +516,13 @@ export const sanitizeCat = (raw) => {
     const id = raw.equipped[slot];
     if (id && ITEM_BY_ID[keyOf(slot, id)]) equipped[slot] = id;
   });
-  return { name: typeof raw.name === 'string' ? raw.name.slice(0, 16) : '', owned, equipped };
+  return {
+    name: typeof raw.name === 'string' ? raw.name.slice(0, 16) : '',
+    owned,
+    equipped,
+    lastFedAt: Math.max(0, Number(raw.lastFedAt) || 0),
+    lastCheckInDate: typeof raw.lastCheckInDate === 'string' ? raw.lastCheckInDate : ''
+  };
 };
 export const isOwned = (cat, item) => item.price === 0 || cat.owned.includes(keyOf(item.slot, item.id));
 export const coinsSpent = (cat) =>
@@ -736,6 +742,29 @@ export function CatThumb({ size = 84, equipped, radius = 14 }) {
   return (
     <View style={{ width: size, height: size, borderRadius: radius, overflow: 'hidden' }}>
       <Cat size={size} equipped={equipped} mood="happy" />
+    </View>
+  );
+}
+
+export function getAutoKatMood({ profile, isTodayCompleted, isTodayRestLogged, daysSinceLastSession }) {
+  if (isTodayCompleted || (profile?.currentStreak || 0) >= 7) return 'excited';
+  if (isTodayRestLogged || (daysSinceLastSession != null && daysSinceLastSession <= 2)) return 'happy';
+  if (daysSinceLastSession != null && daysSinceLastSession <= 4 && (profile?.stats?.sessions || 0) > 0) return 'sleepy';
+  if (daysSinceLastSession != null && daysSinceLastSession >= 5 && (profile?.stats?.sessions || 0) > 0) return 'grumpy';
+  return 'happy';
+}
+
+export function CatMini({ size = 24, equipped, mood = 'happy', active = false }) {
+  return (
+    <View style={{
+      width: size,
+      height: size,
+      borderRadius: size / 2,
+      overflow: 'hidden',
+      borderWidth: active ? 1.5 : 1,
+      borderColor: active ? '#FF6B35' : 'rgba(255,255,255,0.22)'
+    }}>
+      <Cat size={size} equipped={equipped} mood={mood} />
     </View>
   );
 }
