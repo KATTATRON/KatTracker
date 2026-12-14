@@ -8,13 +8,18 @@ import Svg, { Path, G, Rect, Defs, LinearGradient, Stop, Text as SvgText } from 
 import { THEME, FONT_DISPLAY, TABULAR_NUMS, withAlpha } from './theme';
 import { MONSTER_PACK_URI } from './MonsterPackArt';
 import { SECRET_ART } from './MonsterSecretArt';
+import { ART_RARE_IMAGES } from './MonsterArtRare';
 
 export const MONSTER_PACK_COST = 25;
 export const SECRET_PULL_CHANCE = 0.001; // 1 in 1000 (last slot only)
+export const REWARD_SECRET_CHANCE = 0.002; // 1 in 500 in session reward packs
+export const ART_RARE_CHANCE = 0.01; // 1 in 100
+export const REWARD_ART_RARE_CHANCE = 0.02; // 1 in 50 in session reward packs
 export const HOLO_PULL_CHANCE = 0.2; // 1 in 5 (5x rarer than normal)
 
 export const MONSTER_RARITY = {
   secret:    { id: 'secret',    label: 'Secret Rare', color: '#EC4899', sell: 1000, weight: 0,  order: 0 },
+  artrare:   { id: 'artrare',   label: 'Art Rare',    color: '#06B6D4', sell: 200,  weight: 0,  order: 0.5 },
   legendary: { id: 'legendary', label: 'Legendary',   color: '#D97706', sell: 50,   weight: 5,  order: 1 },
   epic:      { id: 'epic',      label: 'Epic',        color: '#9333EA', sell: 30,   weight: 10, order: 2 },
   rare:      { id: 'rare',      label: 'Rare',        color: '#2563EB', sell: 20,   weight: 17, order: 3 },
@@ -24,7 +29,7 @@ export const MONSTER_RARITY = {
 
 export const cardSellPrice = (card, isHolo = false) => {
   if (!card) return 0;
-  if (card.rarity === 'secret') return MONSTER_RARITY.secret.sell;
+  if (card.rarity === 'secret' || card.rarity === 'artrare') return MONSTER_RARITY[card.rarity].sell;
   return (MONSTER_RARITY[card.rarity]?.sell || 5) * (isHolo ? 3 : 1);
 };
 
@@ -94,10 +99,19 @@ export const MONSTER_CARDS = [
   // 3 New Secret Rare Full-Art Titans (no holofoil version)
   { id: 's001', num: 'S01', name: 'Ultra White Titan', rarity: 'secret', isSecretArt: true },
   { id: 's002', num: 'S02', name: 'Ultra Vice Guava Titan', rarity: 'secret', isSecretArt: true },
-  { id: 's003', num: 'S03', name: 'Mango Loco Titan', rarity: 'secret', isSecretArt: true }
+  { id: 's003', num: 'S03', name: 'Mango Loco Titan', rarity: 'secret', isSecretArt: true },
+  // 6 Art Rare Full-Art Cards (no holofoil version, excluded from Master Binder)
+  { id: 'a001', num: 'AR01', name: 'Pacific Punch (Art Rare)', rarity: 'artrare', isSecretArt: true },
+  { id: 'a002', num: 'AR02', name: 'Ultra Sunrise (Art Rare)', rarity: 'artrare', isSecretArt: true },
+  { id: 'a003', num: 'AR03', name: 'Viking Berry (Art Rare)', rarity: 'artrare', isSecretArt: true },
+  { id: 'a004', num: 'AR04', name: 'Ultra Black (Art Rare)', rarity: 'artrare', isSecretArt: true },
+  { id: 'a005', num: 'AR05', name: 'Pipeline Punch (Art Rare)', rarity: 'artrare', isSecretArt: true },
+  { id: 'a006', num: 'AR06', name: 'Lewis Hamilton (Art Rare)', rarity: 'artrare', isSecretArt: true }
 ];
 
-export const NON_SECRET_CARDS = MONSTER_CARDS.filter((card) => card.rarity !== 'secret');
+export const NON_SECRET_CARDS = MONSTER_CARDS.filter((card) => card.rarity !== 'secret' && card.rarity !== 'artrare');
+export const MAIN_COLLECTION_CARDS = MONSTER_CARDS.filter((card) => card.rarity !== 'artrare');
+export const ART_RARE_CARDS = MONSTER_CARDS.filter((card) => card.rarity === 'artrare');
 export const SECRET_CARDS = MONSTER_CARDS.filter((card) => card.rarity === 'secret');
 
 export const CARD_BY_ID = {};
@@ -130,7 +144,7 @@ export const sanitizeMonsterState = (raw) => {
   const holoCollection = {};
   Object.keys(raw.holoCollection || {}).forEach((id) => {
     const n = parseInt(raw.holoCollection[id], 10) || 0;
-    if (CARD_BY_ID[id] && CARD_BY_ID[id].rarity !== 'secret' && n > 0) holoCollection[id] = n;
+    if (CARD_BY_ID[id] && CARD_BY_ID[id].rarity !== 'secret' && CARD_BY_ID[id].rarity !== 'artrare' && n > 0) holoCollection[id] = n;
   });
   return {
     collection,
@@ -144,7 +158,7 @@ export const sanitizeMonsterState = (raw) => {
 };
 
 function rollNonSecretCard(holoChance = HOLO_PULL_CHANCE) {
-  const tiers = Object.values(MONSTER_RARITY).filter((t) => t.id !== 'secret');
+  const tiers = Object.values(MONSTER_RARITY).filter((t) => t.id !== 'secret' && t.id !== 'artrare');
   const total = tiers.reduce((s, t) => s + t.weight, 0);
   let r = Math.random() * total;
   let chosen = tiers[tiers.length - 1].id;
@@ -157,18 +171,27 @@ function rollNonSecretCard(holoChance = HOLO_PULL_CHANCE) {
   return { card, isHolo: Math.random() < holoChance };
 }
 
-// 3-card pack: Secrets can ONLY appear on the last slot (index 2) at 1/1000.
-// Session reward packs guarantee Holofoils or Secret Rares.
+function rollArtRare() {
+  const ar = ART_RARE_CARDS[Math.floor(Math.random() * ART_RARE_CARDS.length)] || ART_RARE_CARDS[0];
+  return { card: ar, isHolo: false };
+}
+
+// 3-card pack: Secrets can ONLY appear on the last slot (index 2).
+// Normal pack: Art Rare 1/100, Secret 1/1000.
+// Session reward pack: Art Rare 1/50, Secret 1/500, otherwise guaranteed Holofoil.
 export function rollMonsterPack(isRewardPack = false) {
   const holoChance = isRewardPack ? 1 : HOLO_PULL_CHANCE;
-  const slot1 = rollNonSecretCard(holoChance);
-  const slot2 = rollNonSecretCard(holoChance);
+  const artChance = isRewardPack ? REWARD_ART_RARE_CHANCE : ART_RARE_CHANCE;
+  const secChance = isRewardPack ? REWARD_SECRET_CHANCE : SECRET_PULL_CHANCE;
+  const rollNormalOrArt = () => (Math.random() < artChance ? rollArtRare() : rollNonSecretCard(holoChance));
+  const slot1 = rollNormalOrArt();
+  const slot2 = rollNormalOrArt();
   let slot3;
-  if (Math.random() < SECRET_PULL_CHANCE) {
+  if (Math.random() < secChance) {
     const sec = SECRET_CARDS[Math.floor(Math.random() * SECRET_CARDS.length)] || SECRET_CARDS[0];
     slot3 = { card: sec, isHolo: false };
   } else {
-    slot3 = rollNonSecretCard(holoChance);
+    slot3 = rollNormalOrArt();
   }
   return [slot1, slot2, slot3];
 }
@@ -214,10 +237,11 @@ export function HoloShimmer({ active = true, borderRadius = 12 }) {
 // ---------- Card Art (SVG Can or Secret Rare Full Art) ----------
 export function MonsterCanSvg({ card, width = 62, height = 96, dimmed = false }) {
   if (!card) return null;
-  if (card.isSecretArt && SECRET_ART[card.id]) {
+  const fullUri = SECRET_ART[card.id] || ART_RARE_IMAGES[card.id];
+  if (card.isSecretArt && fullUri) {
     return (
       <View style={{ width, height, borderRadius: 8, overflow: 'hidden', opacity: dimmed ? 0.22 : 1, backgroundColor: '#11161F' }}>
-        <Image source={{ uri: SECRET_ART[card.id] }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+        <Image source={{ uri: fullUri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
       </View>
     );
   }
@@ -583,7 +607,7 @@ export function MonsterBinderModal({ visible, onClose, monsterState }) {
   const pool = foilMode === 'holo' ? NON_SECRET_CARDS : MONSTER_CARDS;
   const rarityOrder = foilMode === 'holo'
     ? ['legendary', 'epic', 'rare', 'uncommon', 'common']
-    : ['secret', 'legendary', 'epic', 'rare', 'uncommon', 'common'];
+    : ['secret', 'artrare', 'legendary', 'epic', 'rare', 'uncommon', 'common'];
 
   const visibleSections = rarityOrder.filter((r) => rarityFilter === 'all' || rarityFilter === r);
 
@@ -661,7 +685,7 @@ export function MonsterBinderModal({ visible, onClose, monsterState }) {
                     <TouchableOpacity
                       key={m}
                       style={[ms.foilBtn, foilMode === m && ms.foilBtnActive]}
-                      onPress={() => { setFoilMode(m); if (m === 'holo' && rarityFilter === 'secret') setRarityFilter('all'); }}
+                      onPress={() => { setFoilMode(m); if (m === 'holo' && (rarityFilter === 'secret' || rarityFilter === 'artrare')) setRarityFilter('all'); }}
                     >
                       <Text style={[ms.foilBtnText, foilMode === m && { color: THEME.text }]}>
                         {m === 'normal' ? 'Normal' : 'Holofoil'}

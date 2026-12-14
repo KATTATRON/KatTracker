@@ -11,7 +11,7 @@ import {
   CatView, CatThumb, MOODS, SLOTS, CATALOG, RARITY, keyOf, isOwned, coinsSpent, defaultCat, coinsForLevel, totalCoinsEarned
 } from './Cat';
 import {
-  MonsterBinderModal, MONSTER_CARDS, NON_SECRET_CARDS, MONSTER_PACK_COST, defaultMonsterState
+  MonsterBinderModal, MONSTER_CARDS, NON_SECRET_CARDS, MAIN_COLLECTION_CARDS, ART_RARE_CARDS, MONSTER_PACK_COST, defaultMonsterState
 } from './Monster';
 
 // ---------- small helpers ----------
@@ -241,15 +241,18 @@ export function computeProfile(history, extras = {}) {
   const mOwned = { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, secret: 0 };
   const mHoloTotal = { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0 };
   const mHoloOwned = { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0 };
-  let mTotalOwned = 0;
+  let mMainOwned = 0;
+  let mArtOwned = 0;
   let mHoloTotalOwned = 0;
   MONSTER_CARDS.forEach((c) => {
     mTotal[c.rarity] = (mTotal[c.rarity] || 0) + 1;
-    if ((mCol[c.id] || 0) > 0) {
+    const has = (mCol[c.id] || 0) > 0;
+    if (has) {
       mOwned[c.rarity] = (mOwned[c.rarity] || 0) + 1;
-      mTotalOwned += 1;
+      if (c.rarity === 'artrare') mArtOwned += 1;
+      else mMainOwned += 1;
     }
-    if (c.rarity !== 'secret') {
+    if (c.rarity !== 'secret' && c.rarity !== 'artrare') {
       mHoloTotal[c.rarity] = (mHoloTotal[c.rarity] || 0) + 1;
       if ((mHoloCol[c.id] || 0) > 0) {
         mHoloOwned[c.rarity] = (mHoloOwned[c.rarity] || 0) + 1;
@@ -335,7 +338,8 @@ export function computeProfile(history, extras = {}) {
     A('mc_rare', 'Monster', 'rare', 'albums', 'Rare Seeker', 'Unlock every Rare Monster card', mOwned.rare, mTotal.rare),
     A('mc_epic', 'Monster', 'epic', 'albums', 'Epic Vault', 'Unlock every Epic Monster card', mOwned.epic, mTotal.epic),
     A('mc_legendary', 'Monster', 'legendary', 'trophy', 'Legendary Deck', 'Unlock every Legendary Monster card', mOwned.legendary, mTotal.legendary),
-    A('mc_all', 'Monster', 'secret', 'diamond', 'Master Binder', 'Unlock every Monster card in Series 1', mTotalOwned, MONSTER_CARDS.length),
+    A('mc_all', 'Monster', 'secret', 'diamond', 'Master Binder', 'Unlock every Monster card in Series 1 (excl. Art Rares)', mMainOwned, MAIN_COLLECTION_CARDS.length),
+    A('mc_art_all', 'Monster', 'secret', 'images', 'The Full Art', 'Unlock all 6 Art Rare cards', mArtOwned, ART_RARE_CARDS.length),
     // Monster Holofoil Collection
     A('mc_holo_common', 'Monster', 'uncommon', 'sparkles', 'Holo Common Set', 'Unlock every Common card in Holofoil', mHoloOwned.common, mHoloTotal.common),
     A('mc_holo_uncommon', 'Monster', 'rare', 'sparkles', 'Holo Uncommon Set', 'Unlock every Uncommon card in Holofoil', mHoloOwned.uncommon, mHoloTotal.uncommon),

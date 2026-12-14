@@ -373,12 +373,13 @@ const STORAGE_KEYS = {
 };
 
 const CURRENT_UPDATE = {
-  id: '2026-12-14-pull-rates',
-  badge: 'BALANCE UPDATE',
-  title: "Monster Pull Rates Buffed",
+  id: '2026-12-14-art-rares',
+  badge: 'NEW TIER',
+  title: "6 Art Rare Cards Added",
   items: [
-    { icon: 'sparkles-outline', text: 'Buffed pack pull rates: Epic is now 1 in 10 & Legendary is 1 in 20' },
-    { icon: 'layers-outline', text: 'Rebalanced Rare & Uncommon odds for smoother binder progress' }
+    { icon: 'images-outline', text: '6 new full-art Art Rare cards (1 in 100 in packs, 1 in 50 in Session Packs)' },
+    { icon: 'sparkles-outline', text: 'Session Reward Packs now have 2x Secret Rare odds (1 in 500)' },
+    { icon: 'trophy-outline', text: 'New Secret achievement: The Full Art (+1,000 coins for all 6 Art Rares)' }
   ]
 };
 
@@ -3178,7 +3179,7 @@ export default function App() {
     const nextHolo = { ...(monsterState?.holoCollection || {}) };
     items.forEach(({ card, isHolo }) => {
       if (!card) return;
-      if (isHolo && card.rarity !== 'secret') {
+      if (isHolo && card.rarity !== 'secret' && card.rarity !== 'artrare') {
         nextHolo[card.id] = (nextHolo[card.id] || 0) + 1;
       } else {
         nextCol[card.id] = (nextCol[card.id] || 0) + 1;
