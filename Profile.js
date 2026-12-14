@@ -11,7 +11,7 @@ import {
   CatView, CatThumb, MOODS, SLOTS, CATALOG, RARITY, keyOf, isOwned, coinsSpent, defaultCat, coinsForLevel, totalCoinsEarned
 } from './Cat';
 import {
-  MonsterBinderModal, MONSTER_CARDS, MAX_MONSTER_SCANS_PER_DAY, defaultMonsterState
+  MonsterBinderModal, MONSTER_CARDS, NON_SECRET_CARDS, MONSTER_PACK_COST, defaultMonsterState
 } from './Monster';
 
 // ---------- small helpers ----------
@@ -103,7 +103,8 @@ export const ACH_TIERS = {
   uncommon: { label: 'Uncommon', coins: 3, color: '#16A34A' },
   rare: { label: 'Rare', coins: 5, color: '#2563EB' },
   epic: { label: 'Epic', coins: 10, color: '#9333EA' },
-  legendary: { label: 'Legendary', coins: 25, color: '#D97706' }
+  legendary: { label: 'Legendary', coins: 25, color: '#D97706' },
+  secret: { label: 'Secret', coins: 1000, color: '#EC4899' }
 };
 
 // ---------- main computation ----------
@@ -235,16 +236,30 @@ export function computeProfile(history, extras = {}) {
   const topTier = Math.max(-1, ...ranks.map((r) => r.tier));
 
   const mCol = extras.monsterCollection || {};
+  const mHoloCol = extras.monsterHoloCollection || {};
   const mTotal = { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, secret: 0 };
   const mOwned = { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, secret: 0 };
+  const mHoloTotal = { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0 };
+  const mHoloOwned = { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0 };
   let mTotalOwned = 0;
+  let mHoloTotalOwned = 0;
   MONSTER_CARDS.forEach((c) => {
     mTotal[c.rarity] = (mTotal[c.rarity] || 0) + 1;
     if ((mCol[c.id] || 0) > 0) {
       mOwned[c.rarity] = (mOwned[c.rarity] || 0) + 1;
       mTotalOwned += 1;
     }
+    if (c.rarity !== 'secret') {
+      mHoloTotal[c.rarity] = (mHoloTotal[c.rarity] || 0) + 1;
+      if ((mHoloCol[c.id] || 0) > 0) {
+        mHoloOwned[c.rarity] = (mHoloOwned[c.rarity] || 0) + 1;
+        mHoloTotalOwned += 1;
+      }
+    }
   });
+  const secWhite = (mCol.s001 || 0) > 0 ? 1 : 0;
+  const secGuava = (mCol.s002 || 0) > 0 ? 1 : 0;
+  const secMango = (mCol.s003 || 0) > 0 ? 1 : 0;
 
   const A = (id, cat, tier, icon, title, desc, value, target) => {
     const t = ACH_TIERS[tier] || ACH_TIERS.common;
@@ -320,8 +335,19 @@ export function computeProfile(history, extras = {}) {
     A('mc_rare', 'Monster', 'rare', 'albums', 'Rare Seeker', 'Unlock every Rare Monster card', mOwned.rare, mTotal.rare),
     A('mc_epic', 'Monster', 'epic', 'albums', 'Epic Vault', 'Unlock every Epic Monster card', mOwned.epic, mTotal.epic),
     A('mc_legendary', 'Monster', 'legendary', 'trophy', 'Legendary Deck', 'Unlock every Legendary Monster card', mOwned.legendary, mTotal.legendary),
-    A('mc_secret', 'Monster', 'legendary', 'sparkles', 'Secret Chase', 'Pull the Secret Rare #056 Ultra Vice Guava', mOwned.secret, mTotal.secret),
-    A('mc_all', 'Monster', 'legendary', 'diamond', 'Master Binder', 'Unlock every Monster card in the deck', mTotalOwned, MONSTER_CARDS.length)
+    A('mc_all', 'Monster', 'secret', 'diamond', 'Master Binder', 'Unlock every Monster card in Series 1', mTotalOwned, MONSTER_CARDS.length),
+    // Monster Holofoil Collection
+    A('mc_holo_common', 'Monster', 'uncommon', 'sparkles', 'Holo Common Set', 'Unlock every Common card in Holofoil', mHoloOwned.common, mHoloTotal.common),
+    A('mc_holo_uncommon', 'Monster', 'rare', 'sparkles', 'Holo Uncommon Set', 'Unlock every Uncommon card in Holofoil', mHoloOwned.uncommon, mHoloTotal.uncommon),
+    A('mc_holo_rare', 'Monster', 'epic', 'sparkles', 'Holo Rare Set', 'Unlock every Rare card in Holofoil', mHoloOwned.rare, mHoloTotal.rare),
+    A('mc_holo_epic', 'Monster', 'legendary', 'sparkles', 'Holo Epic Set', 'Unlock every Epic card in Holofoil', mHoloOwned.epic, mHoloTotal.epic),
+    A('mc_holo_legendary', 'Monster', 'legendary', 'sparkles', 'Holo Legendary Set', 'Unlock every Legendary card in Holofoil', mHoloOwned.legendary, mHoloTotal.legendary),
+    A('mc_holo_all', 'Monster', 'secret', 'prism', 'Full Holo Binder', 'Unlock every Holofoil Monster card', mHoloTotalOwned, NON_SECRET_CARDS.length),
+    // Monster Secret Rares
+    A('mc_sec_white', 'Monster', 'secret', 'snow', 'Frost Ultra Titan', 'Pull Secret Rare Ultra White', secWhite, 1),
+    A('mc_sec_guava', 'Monster', 'secret', 'flame', 'Tropical Vice Titan', 'Pull Secret Rare Ultra Vice Guava', secGuava, 1),
+    A('mc_sec_mango', 'Monster', 'secret', 'bonfire', 'Inferno Mango Titan', 'Pull Secret Rare Mango Loco', secMango, 1),
+    A('mc_sec_all', 'Monster', 'secret', 'ribbon', 'Titan Trinity', 'Pull all 3 Secret Rare cards', secWhite + secGuava + secMango, 3)
   ];
 
   const achievementCoins = achievements.reduce((sum, a) => sum + (a.unlocked ? a.coins : 0), 0);
@@ -860,12 +886,12 @@ export function ProfileView({
   const catData = cat || defaultCat();
   const activeMood = moodOverride || autoMood || 'happy';
   const mState = monsterState || defaultMonsterState();
-  const scansToday = (mState.scansByDate && todayDateStr && mState.scansByDate[todayDateStr]) || 0;
   const cosmo = !!mState.cosmoUnlocked;
   const rewardPacks = mState.rewardPacks || 0;
-  const scansLeft = cosmo ? 999 : Math.max(0, MAX_MONSTER_SCANS_PER_DAY - scansToday);
   const monsterOwnedCount = Object.keys(mState.collection || {}).filter((id) => mState.collection[id] > 0).length;
-  const balance = Math.max(0, totalCoinsEarned(profile.level) + (profile.achievementCoins || 0) + (extraCoins || 0) - coinsSpent(catData));
+  const monsterHoloCount = Object.keys(mState.holoCollection || {}).filter((id) => mState.holoCollection[id] > 0).length;
+  const balance = Math.max(0, totalCoinsEarned(profile.level) + (profile.achievementCoins || 0) + (extraCoins || 0) - coinsSpent(catData) - (mState.packsSpent || 0));
+  const canBuyPack = cosmo || balance >= MONSTER_PACK_COST;
   const unlockedList = profile.achievements.filter((a) => a.unlocked);
   const unlocked = unlockedList.length;
   const nextUp = profile.achievements
@@ -948,7 +974,7 @@ export function ProfileView({
               <View style={s.between}>
                 <View>
                   <Text style={s.cardTitle}>Monster Collection</Text>
-                  <Text style={s.muted}>{monsterOwnedCount}/{MONSTER_CARDS.length} cards · {cosmo ? 'Infinite packs unlocked' : `${scansToday}/${MAX_MONSTER_SCANS_PER_DAY} scans today`}</Text>
+                  <Text style={s.muted}>{monsterOwnedCount}/{MONSTER_CARDS.length} normal · {monsterHoloCount}/{NON_SECRET_CARDS.length} holo</Text>
                 </View>
                 <View style={s.achMini}>
                   <Ionicons name="flash" size={18} color="#39E639" />
@@ -969,14 +995,14 @@ export function ProfileView({
               ) : null}
               <View style={{ flexDirection: 'row', marginTop: rewardPacks > 0 ? 8 : 14 }}>
                 <TouchableOpacity
-                  style={[s.monsterScanBtn, scansLeft <= 0 && { backgroundColor: THEME.surfaceRaised, opacity: 0.65 }]}
-                  onPress={() => onScanMonster && onScanMonster()}
-                  disabled={scansLeft <= 0}
+                  style={[s.monsterScanBtn, !canBuyPack && { backgroundColor: THEME.surfaceRaised, opacity: 0.65 }]}
+                  onPress={() => onScanMonster && onScanMonster(balance)}
+                  disabled={!canBuyPack}
                   activeOpacity={0.85}
                 >
-                  <Ionicons name={cosmo ? 'flash' : 'camera'} size={16} color={scansLeft > 0 ? '#FFF' : THEME.textMuted} />
-                  <Text style={[s.btnText, { marginLeft: 6 }, scansLeft <= 0 && { color: THEME.textMuted }]}>
-                    {cosmo ? 'Open Pack (∞)' : scansLeft > 0 ? `Scan Monster (${scansLeft})` : 'Limit Reached'}
+                  <Ionicons name="flash" size={16} color={canBuyPack ? '#FFF' : THEME.textMuted} />
+                  <Text style={[s.btnText, { marginLeft: 6 }, !canBuyPack && { color: THEME.textMuted }]}>
+                    {cosmo ? 'Open Pack (∞)' : `Buy Pack (${MONSTER_PACK_COST})`}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity

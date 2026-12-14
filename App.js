@@ -21,7 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { THEME, withAlpha, applyTheme, FONT_DISPLAY, FONT_MONO, TABULAR_NUMS } from './theme';
 import { computeProfile, rebuildProfileStyles, LevelPill, StreakBadge, MuscleMap, ProfileView, WorkoutCompleteModal, buildSessionSummary, streakMultiplier } from './Profile';
 import { defaultCat, sanitizeCat, coinsForLevel, getAutoKatMood, CatMini } from './Cat';
-import { MONSTER_RARITY, MAX_MONSTER_SCANS_PER_DAY, defaultMonsterState, sanitizeMonsterState, MonsterPackModal } from './Monster';
+import { MONSTER_PACK_COST, cardSellPrice, defaultMonsterState, sanitizeMonsterState, MonsterPackModal } from './Monster';
 
 // Prefer Expo/community safe-area insets — RN SafeAreaView often draws a white top hairline on iOS
 let useSafeAreaInsets = () => ({
@@ -373,13 +373,13 @@ const STORAGE_KEYS = {
 };
 
 const CURRENT_UPDATE = {
-  id: '2026-12-14-kat-tab',
-  badge: 'NEW UPDATE',
-  title: "What's New in KatTracker",
+  id: '2026-12-14-monster-v2',
+  badge: 'BIG UPDATE',
+  title: "Monster TCG 2.0",
   items: [
-    { icon: 'paw-outline', text: 'Profile moved to the middle of the bottom bar with your Kat as the icon' },
-    { icon: 'happy-outline', text: 'Your Kat now reacts to your training streak & rest days' },
-    { icon: 'fish-outline', text: 'Daily Kat Check-In on Today + feed your Kat once per hour' }
+    { icon: 'flash-outline', text: 'Buy 3-card Monster Packs (25 coins, no limit) + Holo & 3 new Secret Rares' },
+    { icon: 'gift-outline', text: 'Session reward packs now guarantee 3 Holofoil or Secret Rare cards' },
+    { icon: 'albums-outline', text: 'Series 1 & 2 binder with rarity sections, Holo view & 1,000-coin Secret achievements' }
   ]
 };
 
@@ -1424,7 +1424,7 @@ export default function App() {
   const [monsterState, setMonsterState] = useState(defaultMonsterState());
   const [prCoinBank, setPrCoinBank] = useState({ best: { bench: 0, squat: 0, deadlift: 0 }, coins: 0 });
   const [monsterPackVisible, setMonsterPackVisible] = useState(false);
-  const [monsterPackPhotoUri, setMonsterPackPhotoUri] = useState(null);
+
   const [monsterPackIsReward, setMonsterPackIsReward] = useState(false);
   const [, setThemeVersion] = useState(0);
   const [logLimit, setLogLimit] = useState(25);
@@ -1801,7 +1801,8 @@ export default function App() {
     () => computeProfile(history, {
       sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight,
       catNamed: !!cat.name, catItems: cat.owned.length,
-      monsterCollection: monsterState?.collection
+      monsterCollection: monsterState?.collection,
+      monsterHoloCollection: monsterState?.holoCollection
     }),
     [history, sleepLog, weightLog, proteinLog, latestBodyWeight, cat, monsterState]
   );
@@ -2456,7 +2457,7 @@ export default function App() {
 
     if (!isEditingSavedWorkout) {
       const before = profile;
-      const after = computeProfile(updatedHistory, { sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight, catNamed: !!cat.name, catItems: cat.owned.length, monsterCollection: monsterState?.collection });
+      const after = computeProfile(updatedHistory, { sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight, catNamed: !!cat.name, catItems: cat.owned.length, monsterCollection: monsterState?.collection, monsterHoloCollection: monsterState?.holoCollection });
       let coinsGained = 0;
       for (let lv = before.level + 1; lv <= after.level; lv += 1) coinsGained += coinsForLevel(lv);
       const nextBest = { ...(prCoinBank?.best || { bench: 0, squat: 0, deadlift: 0 }) };
@@ -3114,84 +3115,16 @@ export default function App() {
   const handleOpenRewardPack = () => {
     setCompleteData(null);
     setMonsterPackIsReward(true);
-    setMonsterPackPhotoUri(null);
     setMonsterPackVisible(true);
   };
 
-  const handleScanMonster = async () => {
+  const handleBuyMonsterPack = (currentBalance) => {
+    if (!monsterState?.cosmoUnlocked && (currentBalance || 0) < MONSTER_PACK_COST) {
+      Alert.alert('Not enough coins', `You need ${MONSTER_PACK_COST} coins to buy a Monster Pack.`);
+      return;
+    }
     setMonsterPackIsReward(false);
-    if (monsterState?.cosmoUnlocked) {
-      setMonsterPackPhotoUri(null);
-      setMonsterPackVisible(true);
-      return;
-    }
-    const today = getLocalDateString();
-    const usedToday = monsterState?.scansByDate?.[today] || 0;
-    if (usedToday >= MAX_MONSTER_SCANS_PER_DAY) {
-      Alert.alert('Daily Limit Reached', `You already scanned ${MAX_MONSTER_SCANS_PER_DAY} Monster cans today. Come back tomorrow!`);
-      return;
-    }
-    if (photoPicking) return;
-    setPhotoPicking(true);
-    const unlockTimer = setTimeout(() => setPhotoPicking(false), 20000);
-    try {
-      let asset = null;
-      if (Platform.OS === 'web' && typeof document !== 'undefined') {
-        asset = await new Promise((resolve) => {
-          const input = document.createElement('input');
-          input.type = 'file';
-          input.accept = 'image/*';
-          input.capture = 'environment';
-          input.style.display = 'none';
-          let settled = false;
-          const finish = (value) => {
-            if (settled) return;
-            settled = true;
-            window.removeEventListener('focus', onFocus);
-            try { document.body.removeChild(input); } catch (e) {}
-            resolve(value);
-          };
-          const onFocus = () => {
-            setTimeout(() => {
-              if (!settled && (!input.files || input.files.length === 0)) finish(null);
-            }, 400);
-          };
-          input.onchange = () => {
-            const file = input.files && input.files[0];
-            if (!file) return finish(null);
-            finish({ uri: URL.createObjectURL(file) });
-          };
-          input.oncancel = () => finish(null);
-          window.addEventListener('focus', onFocus);
-          document.body.appendChild(input);
-          input.click();
-        });
-      } else if (ImagePicker?.launchCameraAsync || ImagePicker?.launchImageLibraryAsync) {
-        const camPerm = ImagePicker.launchCameraAsync
-          ? await ImagePicker.requestCameraPermissionsAsync()
-          : { granted: false };
-        const mediaTypes =
-          ImagePicker.MediaTypeOptions?.Images ??
-          ImagePicker.MediaType?.Images ??
-          'images';
-        const opts = { mediaTypes, quality: 0.6, allowsEditing: false, exif: false, base64: false };
-        const result = camPerm.granted && ImagePicker.launchCameraAsync
-          ? await ImagePicker.launchCameraAsync(opts)
-          : await ImagePicker.launchImageLibraryAsync(opts);
-        if (!result?.canceled && result?.assets?.[0]?.uri) asset = result.assets[0];
-      } else {
-        Alert.alert('Camera unavailable', 'Use Expo Go on your phone or select an image on web.');
-      }
-
-      if (!asset?.uri) return;
-      setMonsterPackPhotoUri(asset.uri);
-      setMonsterPackVisible(true);
-    } catch (e) {
-      Alert.alert('Scanner error', e?.message || 'Could not open camera.');
-    } finally {
-      clearTimeout(unlockTimer);
-      setPhotoPicking(false);
-    }
+    setMonsterPackVisible(true);
   };
 
   const handlePackOpened = () => {
@@ -3205,11 +3138,9 @@ export default function App() {
       return;
     }
     if (monsterState?.cosmoUnlocked) return;
-    const today = getLocalDateString();
-    const usedToday = monsterState?.scansByDate?.[today] || 0;
     const nextMonster = sanitizeMonsterState({
       ...monsterState,
-      scansByDate: { ...(monsterState?.scansByDate || {}), [today]: usedToday + 1 }
+      packsSpent: (monsterState?.packsSpent || 0) + MONSTER_PACK_COST
     });
     setMonsterState(nextMonster);
     saveData(STORAGE_KEYS.MONSTER, nextMonster);
@@ -3232,23 +3163,33 @@ export default function App() {
     return { ok: true, msg: 'Cosmo unlocked! +100,000,000 coins & infinite packs!' };
   };
 
-  const handleAddMonsterCard = (card) => {
-    if (!card) return;
-    const prev = monsterState?.collection?.[card.id] || 0;
+  const handleAddMonsterCards = (items = []) => {
+    if (!items.length) return;
+    const nextCol = { ...(monsterState?.collection || {}) };
+    const nextHolo = { ...(monsterState?.holoCollection || {}) };
+    items.forEach(({ card, isHolo }) => {
+      if (!card) return;
+      if (isHolo && card.rarity !== 'secret') {
+        nextHolo[card.id] = (nextHolo[card.id] || 0) + 1;
+      } else {
+        nextCol[card.id] = (nextCol[card.id] || 0) + 1;
+      }
+    });
     const nextMonster = sanitizeMonsterState({
       ...monsterState,
-      collection: { ...(monsterState?.collection || {}), [card.id]: prev + 1 }
+      collection: nextCol,
+      holoCollection: nextHolo
     });
     setMonsterState(nextMonster);
     saveData(STORAGE_KEYS.MONSTER, nextMonster);
   };
 
-  const handleSellMonsterCard = (card) => {
-    if (!card) return;
-    const sellVal = MONSTER_RARITY[card.rarity]?.sell || 0;
+  const handleSellMonsterCards = (items = []) => {
+    if (!items.length) return;
+    const gained = items.reduce((sum, it) => sum + (it.sellPrice || cardSellPrice(it.card, it.isHolo)), 0);
     const nextMonster = sanitizeMonsterState({
       ...monsterState,
-      soldCoins: (monsterState?.soldCoins || 0) + sellVal
+      soldCoins: (monsterState?.soldCoins || 0) + gained
     });
     setMonsterState(nextMonster);
     saveData(STORAGE_KEYS.MONSTER, nextMonster);
@@ -4347,7 +4288,7 @@ export default function App() {
               extraCoins={(prCoinBank?.coins || 0) + (monsterState?.soldCoins || 0) + (monsterState?.bonusCoins || 0)}
               monsterState={monsterState}
               todayDateStr={todayStr}
-              onScanMonster={handleScanMonster}
+              onScanMonster={handleBuyMonsterPack}
               onRedeemCode={handleRedeemCode}
               onOpenRewardPack={handleOpenRewardPack}
               autoMood={katAutoMood}
@@ -5986,12 +5927,11 @@ export default function App() {
       <MonsterPackModal
         visible={monsterPackVisible}
         onClose={() => { setMonsterPackVisible(false); setMonsterPackIsReward(false); }}
-        photoUri={monsterPackPhotoUri}
         monsterState={monsterState}
-        onAddCard={handleAddMonsterCard}
-        onSellCard={handleSellMonsterCard}
+        isRewardPack={monsterPackIsReward}
         onPackOpened={handlePackOpened}
-        skipScan={!!monsterState?.cosmoUnlocked || monsterPackIsReward}
+        onAddCards={handleAddMonsterCards}
+        onSellCards={handleSellMonsterCards}
       />
 
       <Modal visible={weeklyReportVisible} animationType="slide" transparent>
