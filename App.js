@@ -373,13 +373,13 @@ const STORAGE_KEYS = {
 };
 
 const CURRENT_UPDATE = {
-  id: '2026-12-14-art-rares',
-  badge: 'NEW TIER',
-  title: "6 Art Rare Cards Added",
+  id: '2026-12-14-ach-rewards',
+  badge: 'REWARDS BUFF',
+  title: "Achievement Rewards Buffed",
   items: [
-    { icon: 'images-outline', text: '6 new full-art Art Rare cards (1 in 100 in packs, 1 in 50 in Session Packs)' },
-    { icon: 'sparkles-outline', text: 'Session Reward Packs now have 2x Secret Rare odds (1 in 500)' },
-    { icon: 'trophy-outline', text: 'New Secret achievement: The Full Art (+1,000 coins for all 6 Art Rares)' }
+    { icon: 'cash-outline', text: 'Boosted achievement coin payouts: 25 Common · 50 Uncommon · 75 Rare · 100 Epic · 250 Legendary' },
+    { icon: 'trending-up-outline', text: 'Upgraded Half Million, Million Kilo & Moon Mover by one tier each' },
+    { icon: 'trash-outline', text: 'Removed outdated sleep, weight & protein logging achievements' }
   ]
 };
 

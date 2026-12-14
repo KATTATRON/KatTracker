@@ -99,11 +99,11 @@ export const nextStreakTier = (streak) => STREAK_TIERS.find((t) => t.days > stre
 export const fmtMult = (m) => `x${Math.round(m * 100) / 100}`;
 
 export const ACH_TIERS = {
-  common: { label: 'Common', coins: 1, color: '#9CA3AF' },
-  uncommon: { label: 'Uncommon', coins: 3, color: '#16A34A' },
-  rare: { label: 'Rare', coins: 5, color: '#2563EB' },
-  epic: { label: 'Epic', coins: 10, color: '#9333EA' },
-  legendary: { label: 'Legendary', coins: 25, color: '#D97706' },
+  common: { label: 'Common', coins: 25, color: '#9CA3AF' },
+  uncommon: { label: 'Uncommon', coins: 50, color: '#16A34A' },
+  rare: { label: 'Rare', coins: 75, color: '#2563EB' },
+  epic: { label: 'Epic', coins: 100, color: '#9333EA' },
+  legendary: { label: 'Legendary', coins: 250, color: '#D97706' },
   secret: { label: 'Secret', coins: 1000, color: '#EC4899' }
 };
 
@@ -284,9 +284,9 @@ export function computeProfile(history, extras = {}) {
     A('v10k', 'Volume', 'common', 'cube', '10k Club', 'Lift 10,000 kg total', volume, 10000),
     A('v50k', 'Volume', 'uncommon', 'layers', '50k Club', 'Lift 50,000 kg total', volume, 50000),
     A('v100k', 'Volume', 'rare', 'planet', '100k Club', 'Lift 100,000 kg total', volume, 100000),
-    A('v500k', 'Volume', 'rare', 'earth', 'Half Million', 'Lift 500,000 kg total', volume, 500000),
-    A('v1m', 'Volume', 'epic', 'rocket', 'Million Kilo', 'Lift 1,000,000 kg total', volume, 1000000),
-    A('v5m', 'Volume', 'legendary', 'sparkles', 'Moon Mover', 'Lift 5,000,000 kg total', volume, 5000000),
+    A('v500k', 'Volume', 'epic', 'earth', 'Half Million', 'Lift 500,000 kg total', volume, 500000),
+    A('v1m', 'Volume', 'legendary', 'rocket', 'Million Kilo', 'Lift 1,000,000 kg total', volume, 1000000),
+    A('v5m', 'Volume', 'secret', 'sparkles', 'Moon Mover', 'Lift 5,000,000 kg total', volume, 5000000),
     // Sets & reps
     A('sets100', 'Sets & Reps', 'uncommon', 'list', 'Century Sets', 'Complete 100 sets', sets, 100),
     A('sets500', 'Sets & Reps', 'rare', 'repeat', 'Set Machine', 'Complete 500 sets', sets, 500),
@@ -316,10 +316,6 @@ export function computeProfile(history, extras = {}) {
     // Time of day
     A('early', 'Lifestyle', 'common', 'partly-sunny', 'Early Bird', 'Train before 7am', earlyBird ? 1 : 0, 1),
     A('night', 'Lifestyle', 'common', 'moon', 'Night Owl', 'Train after 10pm', nightOwl ? 1 : 0, 1),
-    A('sleep7', 'Lifestyle', 'uncommon', 'bed', 'Well Rested', 'Log sleep on 7 days', sleepDays, 7),
-    A('weight7', 'Lifestyle', 'uncommon', 'scale', 'Weigh-In Regular', 'Log bodyweight on 7 days', weightDays, 7),
-    A('protein7', 'Lifestyle', 'uncommon', 'nutrition', 'Protein Pro', 'Log protein on 7 days', proteinDays, 7),
-    A('logs50', 'Lifestyle', 'rare', 'journal', 'Data Nerd', 'Log 50 sleep / weight / protein days', logDays, 50),
     // Ranks & levels
     A('silver', 'Progress', 'uncommon', 'shield-half', 'Silver Lifter', 'Reach Silver rank on any lift', topTier + 1, 2),
     A('gold', 'Progress', 'rare', 'shield-checkmark', 'Gold Standard', 'Reach Gold rank on any lift', topTier + 1, 3),
