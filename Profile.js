@@ -234,6 +234,18 @@ export function computeProfile(history, extras = {}) {
   });
   const topTier = Math.max(-1, ...ranks.map((r) => r.tier));
 
+  const mCol = extras.monsterCollection || {};
+  const mTotal = { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, secret: 0 };
+  const mOwned = { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, secret: 0 };
+  let mTotalOwned = 0;
+  MONSTER_CARDS.forEach((c) => {
+    mTotal[c.rarity] = (mTotal[c.rarity] || 0) + 1;
+    if ((mCol[c.id] || 0) > 0) {
+      mOwned[c.rarity] = (mOwned[c.rarity] || 0) + 1;
+      mTotalOwned += 1;
+    }
+  });
+
   const A = (id, cat, tier, icon, title, desc, value, target) => {
     const t = ACH_TIERS[tier] || ACH_TIERS.common;
     return { id, cat, tier, coins: t.coins, tierInfo: t, icon, title, desc, value, target, unlocked: value >= target };
@@ -301,7 +313,15 @@ export function computeProfile(history, extras = {}) {
     // Kat
     A('catname', 'Kat', 'common', 'paw', 'Naming Ceremony', 'Give your Kat a name', extras.catNamed ? 1 : 0, 1),
     A('cat3', 'Kat', 'uncommon', 'shirt', 'Fashion Kat', 'Own 3 cosmetics', extras.catItems || 0, 3),
-    A('cat10', 'Kat', 'epic', 'sparkles', 'Wardrobe Master', 'Own 10 cosmetics', extras.catItems || 0, 10)
+    A('cat10', 'Kat', 'epic', 'sparkles', 'Wardrobe Master', 'Own 10 cosmetics', extras.catItems || 0, 10),
+    // Monster Collection
+    A('mc_common', 'Monster', 'common', 'albums', 'Common Collector', 'Unlock every Common Monster card', mOwned.common, mTotal.common),
+    A('mc_uncommon', 'Monster', 'uncommon', 'albums', 'Uncommon Hunter', 'Unlock every Uncommon Monster card', mOwned.uncommon, mTotal.uncommon),
+    A('mc_rare', 'Monster', 'rare', 'albums', 'Rare Seeker', 'Unlock every Rare Monster card', mOwned.rare, mTotal.rare),
+    A('mc_epic', 'Monster', 'epic', 'albums', 'Epic Vault', 'Unlock every Epic Monster card', mOwned.epic, mTotal.epic),
+    A('mc_legendary', 'Monster', 'legendary', 'trophy', 'Legendary Deck', 'Unlock every Legendary Monster card', mOwned.legendary, mTotal.legendary),
+    A('mc_secret', 'Monster', 'legendary', 'sparkles', 'Secret Chase', 'Pull the Secret Rare #056 Ultra Vice Guava', mOwned.secret, mTotal.secret),
+    A('mc_all', 'Monster', 'legendary', 'diamond', 'Master Binder', 'Unlock every Monster card in the deck', mTotalOwned, MONSTER_CARDS.length)
   ];
 
   const achievementCoins = achievements.reduce((sum, a) => sum + (a.unlocked ? a.coins : 0), 0);

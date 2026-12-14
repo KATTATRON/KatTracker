@@ -368,7 +368,19 @@ const STORAGE_KEYS = {
   PHOTO_PROMPT_MONTH: '@kat_tracker_photo_prompt_month_v1',
   CAT: '@kat_tracker_cat_v1',
   MONSTER: '@kat_tracker_monster_v1',
-  PR_COINS: '@kat_tracker_pr_coins_v1'
+  PR_COINS: '@kat_tracker_pr_coins_v1',
+  UPDATE_LOG_VERSION: '@kat_tracker_update_version_v1'
+};
+
+const CURRENT_UPDATE = {
+  id: '2026-12-14-monster-ach',
+  badge: 'NEW UPDATE',
+  title: "What's New in KatTracker",
+  items: [
+    { icon: 'trophy-outline', text: '7 new Monster Collection achievements across every rarity tier' },
+    { icon: 'moon-outline', text: 'Rest Day logging keeps your streak alive with a quick confirmation' },
+    { icon: 'gift-outline', text: 'Earn a Monster Pack every time you save a workout session' }
+  ]
 };
 
 // In-progress (unsaved) workout draft. Written on every change so a reload,
@@ -1407,6 +1419,7 @@ export default function App() {
   const [prBanner, setPrBanner] = useState(null);
   const [profileVisible, setProfileVisible] = useState(false);
   const [restConfirmVisible, setRestConfirmVisible] = useState(false);
+  const [updateLogVisible, setUpdateLogVisible] = useState(false);
   const [cat, setCat] = useState(defaultCat());
   const [monsterState, setMonsterState] = useState(defaultMonsterState());
   const [prCoinBank, setPrCoinBank] = useState({ best: { bench: 0, squat: 0, deadlift: 0 }, coins: 0 });
@@ -1513,6 +1526,7 @@ export default function App() {
         storedCat,
         storedMonster,
         storedPrCoins,
+        storedUpdateVer,
         draft
       ] = await Promise.all([
         AsyncStorage.getItem(STORAGE_KEYS.ROUTINES),
@@ -1533,6 +1547,7 @@ export default function App() {
         AsyncStorage.getItem(STORAGE_KEYS.CAT),
         AsyncStorage.getItem(STORAGE_KEYS.MONSTER),
         AsyncStorage.getItem(STORAGE_KEYS.PR_COINS),
+        AsyncStorage.getItem(STORAGE_KEYS.UPDATE_LOG_VERSION),
         readActiveWorkoutDraft()
       ]);
 
@@ -1608,6 +1623,14 @@ export default function App() {
       if (storedCat) setCat(sanitizeCat(JSON.parse(storedCat)));
       if (storedMonster) setMonsterState(sanitizeMonsterState(JSON.parse(storedMonster)));
 
+      const parsedUpdateVer = storedUpdateVer ? JSON.parse(storedUpdateVer) : null;
+      const hasExistingUser = !!(storedRoutines || storedHistory || storedPrs || storedCat || storedMonster || parsedUpdateVer);
+      if (!hasExistingUser) {
+        saveData(STORAGE_KEYS.UPDATE_LOG_VERSION, CURRENT_UPDATE.id);
+      } else if (parsedUpdateVer !== CURRENT_UPDATE.id) {
+        setUpdateLogVisible(true);
+      }
+
       if (draft) {
         // Tell the routine-init effect this routine's logs are already populated
         routineInitIdRef.current = draft.routineId ?? null;
@@ -1658,6 +1681,11 @@ export default function App() {
   const isTodayRestLogged = useMemo(() => {
     return todayHistorySessions.some(sessionIsRest);
   }, [todayHistorySessions]);
+
+  const dismissUpdateLog = () => {
+    setUpdateLogVisible(false);
+    saveData(STORAGE_KEYS.UPDATE_LOG_VERSION, CURRENT_UPDATE.id);
+  };
 
   const handleConfirmRestDay = () => {
     const existing = getSessionsForDate(history, todayStr);
@@ -1759,9 +1787,10 @@ export default function App() {
   const profile = useMemo(
     () => computeProfile(history, {
       sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight,
-      catNamed: !!cat.name, catItems: cat.owned.length
+      catNamed: !!cat.name, catItems: cat.owned.length,
+      monsterCollection: monsterState?.collection
     }),
-    [history, sleepLog, weightLog, proteinLog, latestBodyWeight, cat]
+    [history, sleepLog, weightLog, proteinLog, latestBodyWeight, cat, monsterState]
   );
 
   const handleCatChange = (next) => {
@@ -2364,7 +2393,7 @@ export default function App() {
 
     if (!isEditingSavedWorkout) {
       const before = profile;
-      const after = computeProfile(updatedHistory, { sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight, catNamed: !!cat.name, catItems: cat.owned.length });
+      const after = computeProfile(updatedHistory, { sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight, catNamed: !!cat.name, catItems: cat.owned.length, monsterCollection: monsterState?.collection });
       let coinsGained = 0;
       for (let lv = before.level + 1; lv <= after.level; lv += 1) coinsGained += coinsForLevel(lv);
       const nextBest = { ...(prCoinBank?.best || { bench: 0, squat: 0, deadlift: 0 }) };
@@ -5789,6 +5818,32 @@ export default function App() {
               >
                 <Text style={{ color: THEME.text }}>Cancel</Text>
               </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={updateLogVisible} animationType="fade" transparent onRequestClose={dismissUpdateLog}>
+        <View style={styles.modalOverlay}>
+          <View style={{ backgroundColor: THEME.surface, borderRadius: 18, padding: 20, borderWidth: 1, borderColor: THEME.borderStrong, maxWidth: 360, alignSelf: 'center', width: '100%' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View style={{ backgroundColor: THEME.accentMuted, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, borderWidth: 1, borderColor: THEME.accent }}>
+                <Text style={{ color: THEME.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>{CURRENT_UPDATE.badge}</Text>
+              </View>
+              <TouchableOpacity onPress={dismissUpdateLog} style={{ padding: 4 }} accessibilityLabel="Close update log">
+                <Ionicons name="close" size={22} color={THEME.text} />
+              </TouchableOpacity>
+            </View>
+            <Text style={[styles.modalTitle, { marginTop: 12 }]}>{CURRENT_UPDATE.title}</Text>
+            <View style={{ marginTop: 14 }}>
+              {CURRENT_UPDATE.items.map((item, idx) => (
+                <View key={idx} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: idx === CURRENT_UPDATE.items.length - 1 ? 0 : 12 }}>
+                  <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: THEME.surfaceLight, borderWidth: 1, borderColor: THEME.border, alignItems: 'center', justifyContent: 'center', marginRight: 10, marginTop: 1 }}>
+                    <Ionicons name={item.icon} size={15} color={THEME.accent} />
+                  </View>
+                  <Text style={{ color: THEME.text, fontSize: 13, lineHeight: 19, flex: 1 }}>{item.text}</Text>
+                </View>
+              ))}
             </View>
           </View>
         </View>
