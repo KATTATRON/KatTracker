@@ -692,6 +692,74 @@ export function MuscleMap({ recovery }) {
 
 const RECOVERY_ORDER = ['Chest', 'Back', 'Lower Back', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Legs', 'Core'];
 
+export function ExerciseMuscleMap({ muscles = [], labels = [] }) {
+  const activeSet = new Set(muscles || []);
+  const chips = (labels && labels.length ? labels : muscles) || [];
+  const renderSide = (sideKey) => {
+    const parts = sideKey === 'front' ? MAP.front : MAP.back;
+    const renderHalf = (mirror) => (
+      <G transform={mirror ? 'translate(200,0) scale(-1,1)' : undefined} key={mirror ? 'r' : 'l'}>
+        {parts.map((part, i) => {
+          const hit = activeSet.has(part.cat);
+          return (
+            <G key={i}>
+              <Path
+                d={part.d}
+                fill={hit ? '#22C55E' : '#3A465C'}
+                fillOpacity={hit ? 0.95 : 0.48}
+                stroke={hit ? '#86EFAC' : '#0A0D12'}
+                strokeWidth={hit ? 1.4 : 1}
+                strokeLinejoin="round"
+              />
+              {part.abs ? [126, 142, 158].map((y) => (
+                <Line key={y} x1="82" y1={y} x2="98" y2={y} stroke="#0A0D12" strokeOpacity="0.45" strokeWidth="1.2" />
+              )) : null}
+            </G>
+          );
+        })}
+      </G>
+    );
+    return (
+      <View key={sideKey} style={{ alignItems: 'center', marginHorizontal: 6 }}>
+        <Svg width={98} height={186} viewBox="20 0 160 376">
+          <Ellipse cx="100" cy="26" rx="17" ry="21" fill="#1F293B" stroke="#334155" strokeWidth="1.5" />
+          <Path d="M92 44 L92 58 L108 58 L108 44 Z" fill="#1F293B" />
+          {[false, true].map((m) => (
+            <G key={`sil${m}`} transform={m ? 'translate(200,0) scale(-1,1)' : undefined}>
+              <Path d={SILHOUETTE} fill="#1A2232" stroke="#334155" strokeWidth="1.5" strokeLinejoin="round" />
+            </G>
+          ))}
+          {renderHalf(false)}
+          {renderHalf(true)}
+        </Svg>
+        <Text style={{ color: THEME.textMuted, fontSize: 9, fontWeight: '800', letterSpacing: 1, marginTop: 2 }}>
+          {sideKey.toUpperCase()}
+        </Text>
+      </View>
+    );
+  };
+
+  return (
+    <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: THEME.border, alignItems: 'center' }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', backgroundColor: THEME.background, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: THEME.border }}>
+        {renderSide('front')}
+        {renderSide('back')}
+      </View>
+      {chips.length > 0 ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginTop: 8 }}>
+          {chips.map((m) => (
+            <View key={m} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(34,197,94,0.12)', borderWidth: 1, borderColor: 'rgba(34,197,94,0.4)', borderRadius: 999, paddingVertical: 3, paddingHorizontal: 9, margin: 3 }}>
+              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#22C55E', marginRight: 5 }} />
+              <Text style={{ color: '#4ADE80', fontSize: 10, fontWeight: '800' }}>{m}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+
 // ---------- achievements window ----------
 function AchievementsModal({ visible, onClose, achievements }) {
   const [cat, setCat] = useState('All');

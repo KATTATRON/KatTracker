@@ -19,7 +19,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME, withAlpha, applyTheme, FONT_DISPLAY, FONT_MONO, TABULAR_NUMS } from './theme';
-import { computeProfile, rebuildProfileStyles, LevelPill, StreakBadge, MuscleMap, ProfileView, WorkoutCompleteModal, buildSessionSummary, streakMultiplier } from './Profile';
+import { computeProfile, rebuildProfileStyles, LevelPill, StreakBadge, MuscleMap, ExerciseMuscleMap, ProfileView, WorkoutCompleteModal, buildSessionSummary, streakMultiplier } from './Profile';
 import { defaultCat, sanitizeCat, coinsForLevel, getAutoKatMood, CatMini } from './Cat';
 import { MONSTER_PACK_COST, cardSellPrice, defaultMonsterState, sanitizeMonsterState, MonsterPackModal } from './Monster';
 
@@ -373,13 +373,12 @@ const STORAGE_KEYS = {
 };
 
 const CURRENT_UPDATE = {
-  id: '2026-12-14-ach-rewards',
-  badge: 'REWARDS BUFF',
-  title: "Achievement Rewards Buffed",
+  id: '2026-12-16-live-clock-muscle-map',
+  badge: 'WORKOUT UX',
+  title: "Live Clock & Exercise Muscle Map",
   items: [
-    { icon: 'cash-outline', text: 'Boosted achievement coin payouts: 25 Common · 50 Uncommon · 75 Rare · 100 Epic · 250 Legendary' },
-    { icon: 'trending-up-outline', text: 'Upgraded Half Million, Million Kilo & Moon Mover by one tier each' },
-    { icon: 'trash-outline', text: 'Removed outdated sleep, weight & protein logging achievements' }
+    { icon: 'time-outline', text: 'Live workout timer now ticks in real time while logging your session' },
+    { icon: 'body-outline', text: 'Each exercise shows a mini Front & Back muscle map highlighting target muscles in green' }
   ]
 };
 
@@ -938,7 +937,8 @@ function ExerciseSetLogger({
   onRemoveSet,
   onTriggerTimer,
   records,
-  onPR
+  onPR,
+  customExerciseMuscles
 }) {
   const rowCount = sets?.length || 0;
 
@@ -961,6 +961,19 @@ function ExerciseSetLogger({
     () => (targetSet ? getOverloadSuggestion(pastSets, targetSet.workingPos) : null),
     [pastSets, targetSet]
   );
+
+  const rawMuscles = useMemo(
+    () => resolveExerciseCategories(exercise?.name, customExerciseMuscles),
+    [exercise?.name, customExerciseMuscles]
+  );
+  const parentMuscles = useMemo(() => {
+    const out = new Set();
+    rawMuscles.forEach((m) => {
+      const parent = GENERIC_PARENT_GROUPS.find((pg) => MUSCLE_SUBGROUPS[pg].includes(m));
+      out.add(parent || m);
+    });
+    return Array.from(out);
+  }, [rawMuscles]);
 
   const applySuggestion = () => {
     if (!suggestion || !targetSet) return;
@@ -1107,6 +1120,8 @@ function ExerciseSetLogger({
           </View>
         );
       })}
+
+      <ExerciseMuscleMap muscles={parentMuscles} labels={rawMuscles} />
     </View>
   );
 }
@@ -3458,7 +3473,7 @@ export default function App() {
             <Text style={styles.workoutClockLabel}>
               {isEditingSavedWorkout ? 'Saved duration' : 'Workout time'}
             </Text>
-            <Text style={styles.workoutClockValue}>{formatWorkoutClock(workoutElapsedSeconds)}</Text>
+            <LiveWorkoutClock startedAt={workoutStartedAt} pausedSeconds={workoutElapsedSeconds} style={styles.workoutClockValue} />
           </View>
         </View>
         {isLive ? (
@@ -3569,6 +3584,7 @@ export default function App() {
   );
 
   const loggerProps = {
+    customExerciseMuscles,
     onUpdateCell: handleUpdateLogCell,
     onToggleDone: handleToggleSetComplete,
     onToggleWarmup: handleToggleSetWarmup,
