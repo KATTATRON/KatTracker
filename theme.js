@@ -12,7 +12,12 @@ export const withAlpha = (hex, alpha) => {
 };
 
 export const FONT_DISPLAY = Platform.select({
-  web: '"Space Grotesk", "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
+  web: '"Plus Jakarta Sans", "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
+  default: undefined,
+});
+
+export const FONT_BODY = Platform.select({
+  web: '"Inter", "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
   default: undefined,
 });
 
@@ -33,7 +38,7 @@ const makePalette = (accent, accentAlt, bannerBg) => ({
 });
 
 export const THEMES = {
-  ember: { name: 'Ember', colors: makePalette('#E85D2A', '#F59E0B', '#1E1410') },
+  ember: { name: 'Ember', colors: makePalette('#FF5C00', '#FF8A3D', '#1B110A') },
   crimson: { name: 'Crimson', colors: makePalette('#E14B56', '#F59E0B', '#211216') },
   cobalt: { name: 'Cobalt', colors: makePalette('#3B82F6', '#38BDF8', '#0F192B') },
   forest: { name: 'Forest', colors: makePalette('#10B981', '#A3E635', '#0D1F19') },
@@ -44,18 +49,19 @@ const LEGACY_KEYS = { violet: 'ember', emerald: 'forest', gold: 'ember' };
 let activeThemeKey = 'ember';
 
 export const THEME = {
-  background: '#0A0D12',
-  surface: '#11161F',
-  surfaceLight: '#171E2B',
-  surfaceRaised: '#1E2736',
-  text: '#F3F5F8',
-  textMuted: '#8B95A7',
-  border: '#222B3A',
-  borderStrong: '#2E3A4E',
-  success: '#34D399',
-  successMuted: 'rgba(52, 211, 153, 0.14)',
-  warning: '#F5A524',
-  danger: '#F05252',
+  background: '#090A0F',
+  surface: '#13161F',
+  surfaceLight: '#1C202B',
+  surfaceRaised: '#242938',
+  text: '#F8FAFC',
+  textMuted: '#94A3B8',
+  textSubtle: '#64748B',
+  border: 'rgba(255, 255, 255, 0.06)',
+  borderStrong: 'rgba(255, 255, 255, 0.12)',
+  success: '#10B981',
+  successMuted: 'rgba(16, 185, 129, 0.12)',
+  warning: '#F59E0B',
+  danger: '#EF4444',
   ...THEMES.ember.colors,
 };
 

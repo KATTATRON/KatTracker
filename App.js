@@ -18,8 +18,8 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { THEME, withAlpha, applyTheme, FONT_DISPLAY, FONT_MONO, TABULAR_NUMS } from './theme';
-import { computeProfile, rebuildProfileStyles, LevelPill, StreakBadge, MuscleMap, ExerciseMuscleMap, ProfileView, WorkoutCompleteModal, buildSessionSummary, streakMultiplier } from './Profile';
+import { THEME, withAlpha, applyTheme, FONT_DISPLAY, FONT_BODY, FONT_MONO, TABULAR_NUMS } from './theme';
+import { computeProfile, rebuildProfileStyles, LevelPill, StreakBadge, MuscleMap, ExerciseMuscleMap, KatSidebarCard, ProfileView, WorkoutCompleteModal, buildSessionSummary, streakMultiplier } from './Profile';
 import { defaultCat, sanitizeCat, coinsForLevel, getAutoKatMood, CatMini } from './Cat';
 import { MONSTER_PACK_COST, cardSellPrice, defaultMonsterState, sanitizeMonsterState, MonsterPackModal } from './Monster';
 
@@ -373,12 +373,14 @@ const STORAGE_KEYS = {
 };
 
 const CURRENT_UPDATE = {
-  id: '2026-12-16-live-clock-muscle-map',
-  badge: 'WORKOUT UX',
-  title: "Live Clock & Exercise Muscle Map",
+  id: '2026-12-17-obsidian-ui-overhaul',
+  badge: 'UI OVERHAUL',
+  title: "Obsidian & Amber Workout UI",
   items: [
-    { icon: 'time-outline', text: 'Live workout timer now ticks in real time while logging your session' },
-    { icon: 'body-outline', text: 'Each exercise shows a mini Front & Back muscle map highlighting target muscles in green' }
+    { icon: 'sparkles-outline', text: 'Refined deep obsidian (#090A0F) surfaces, tabular numerals, and warm orange accents' },
+    { icon: 'timer-outline', text: 'Auto-starting rest timer with inline desktop bar and floating mobile pill (-15s / +15s / Skip)' },
+    { icon: 'desktop-outline', text: 'Unified top navbar, 12-column desktop desk, Kat companion card & live Target Muscles' },
+    { icon: 'body-outline', text: 'Detailed anatomical Front & Back muscle map highlighting target muscles in green' }
   ]
 };
 
@@ -938,7 +940,9 @@ function ExerciseSetLogger({
   onTriggerTimer,
   records,
   onPR,
-  customExerciseMuscles
+  customExerciseMuscles,
+  isWide,
+  renderRestBar
 }) {
   const rowCount = sets?.length || 0;
 
@@ -999,15 +1003,19 @@ function ExerciseSetLogger({
 
   return (
     <View style={styles.exerciseLogBlock}>
-      <View style={styles.rowBetween}>
-        <Text style={[styles.exerciseLogName, { flex: 1, marginBottom: 0 }]}>{exercise.name}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <TouchableOpacity style={styles.setAdjustBtn} onPress={() => onRemoveSet(exercise.id)}>
-            <Ionicons name="remove" size={14} color={THEME.textMuted} />
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.setAdjustBtn, { marginLeft: 6 }]} onPress={() => onAddSet(exercise.id)}>
-            <Ionicons name="add" size={14} color={THEME.text} />
-          </TouchableOpacity>
+      {/* Exercise Header */}
+      <View style={styles.exHeaderBlock}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.exerciseLogName}>{exercise.name}</Text>
+          {rawMuscles.length > 0 ? (
+            <View style={styles.exMuscleTagRow}>
+              {rawMuscles.slice(0, 3).map((m) => (
+                <View key={m} style={styles.exMuscleTagPill}>
+                  <Text style={styles.exMuscleTagText}>{m}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
         </View>
       </View>
 
@@ -1017,7 +1025,7 @@ function ExerciseSetLogger({
           {pastSets.map((s) => `${s.warmup ? 'W ' : ''}${s.weight || 0}×${s.reps || 0}${s.rir != null ? ` (${s.rir} RIR)` : ''}`).join(' · ')}
         </Text>
       ) : (
-        <Text style={styles.prevHint}>No previous log for this exercise</Text>
+        <Text style={styles.prevHint}>First time logging — enter your baseline weight & reps</Text>
       )}
 
       {suggestion && targetSet ? (
@@ -1032,71 +1040,104 @@ function ExerciseSetLogger({
         </TouchableOpacity>
       ) : null}
 
-      <View style={[styles.logMetricsRowHeader, { marginBottom: 6, marginTop: 10 }]}>
-        <Text style={[styles.columnLabel, { width: 68, textAlign: 'left' }]}>Set</Text>
-        <Text style={[styles.columnLabel, { flex: 1, marginRight: 6 }]}>KG</Text>
-        <Text style={[styles.columnLabel, { flex: 1, marginRight: 6 }]}>Reps</Text>
-        <Text style={[styles.columnLabel, { width: 42, marginRight: 6 }]}>RIR</Text>
-        <Text style={[styles.columnLabel, { width: 34 }]}>Timer</Text>
-      </View>
+      {/* Rest timer bar directly above set table */}
+      {renderRestBar ? renderRestBar() : null}
 
+      {/* Column headers */}
+      {isWide ? (
+        <View style={styles.desktopTableHeader}>
+          <Text style={[styles.columnLabel, { width: 44, textAlign: 'left' }]}>SET</Text>
+          <Text style={[styles.columnLabel, { width: 76, textAlign: 'left' }]}>TYPE</Text>
+          <Text style={[styles.columnLabel, { width: 96, textAlign: 'left' }]}>PREVIOUS</Text>
+          <Text style={[styles.columnLabel, { flex: 1, marginRight: 8 }]}>KG</Text>
+          <Text style={[styles.columnLabel, { flex: 1, marginRight: 8 }]}>REPS</Text>
+          <Text style={[styles.columnLabel, { width: 54, marginRight: 8 }]}>RIR</Text>
+          <Text style={[styles.columnLabel, { width: 42 }]}>DONE</Text>
+        </View>
+      ) : (
+        <View style={[styles.logMetricsRowHeader, { marginBottom: 8, marginTop: 12, paddingHorizontal: 4 }]}>
+          <Text style={[styles.columnLabel, { width: 42, textAlign: 'center' }]}>SET</Text>
+          <Text style={[styles.columnLabel, { flex: 1, marginHorizontal: 6 }]}>KG</Text>
+          <Text style={[styles.columnLabel, { flex: 1, marginRight: 6 }]}>REPS</Text>
+          <Text style={[styles.columnLabel, { width: 44, marginRight: 6 }]}>RIR</Text>
+          <Text style={[styles.columnLabel, { width: 42 }]}>DONE</Text>
+        </View>
+      )}
+
+      {/* Set Rows */}
       {Array.from({ length: rowCount }).map((_, setIndex) => {
-        const isSetDone = sets?.[setIndex]?.done || false;
-        const isWarmup = !!sets?.[setIndex]?.warmup;
-        const rirVal = sets?.[setIndex]?.rir;
+        const st = sets?.[setIndex] || {};
+        const isSetDone = !!st.done;
+        const isWarmup = !!st.warmup;
+        const rirVal = st.rir;
         if (!isWarmup) workingSetNum += 1;
         const setBadgeLabel = isWarmup ? 'W' : String(workingSetNum);
         const past = pastSets?.[setIndex];
-        return (
-          <View key={setIndex}>
-            <View style={[styles.logMetricsRowHeader, { marginBottom: 8 }, isSetDone && styles.rowCompletedHighlight]}>
+        const kgPlaceholder = past?.weight != null && String(past.weight) !== '' ? fmtKg(past.weight) : '0.0';
+        const repsPlaceholder = past?.reps != null && String(past.reps) !== '' ? String(past.reps) : '0';
+        const isPR = isSetDone && !isWarmup && isNewRecord(st, records);
+
+        if (isWide) {
+          return (
+            <View
+              key={setIndex}
+              style={[
+                styles.desktopSetRow,
+                isSetDone && styles.setRowCompleted
+              ]}
+            >
+              <View style={{ width: 44, justifyContent: 'center' }}>
+                <View style={[styles.setNumBadge, isWarmup && styles.setNumBadgeWarmup, isSetDone && styles.setNumBadgeDone]}>
+                  <Text style={[styles.setNumText, isWarmup && { color: THEME.warning }, isSetDone && { color: THEME.success }]}>
+                    {setBadgeLabel}
+                  </Text>
+                </View>
+              </View>
+
               <TouchableOpacity
-                style={[
-                  styles.setCheckBtn,
-                  isWarmup && !isSetDone && styles.setCheckBtnWarmup,
-                  isSetDone && styles.setCheckBtnActive
-                ]}
-                onPress={() => handleToggle(setIndex)}
-              >
-                {isSetDone ? (
-                  <PopIcon active={isSetDone}>
-                    <Ionicons name="checkmark-sharp" size={16} color={THEME.text} />
-                  </PopIcon>
-                ) : (
-                  <Text style={[styles.setCheckText, isWarmup && { color: '#F5A524' }]}>{setBadgeLabel}</Text>
-                )}
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.warmupToggleBtn, isWarmup && styles.warmupToggleBtnActive]}
+                style={[styles.typePill, isWarmup && styles.typePillWarmup, { width: 70, marginRight: 6 }]}
                 onPress={() => { haptic(8); onToggleWarmup && onToggleWarmup(exercise.id, setIndex); }}
                 activeOpacity={0.75}
               >
-                <Text style={[styles.warmupToggleText, isWarmup && styles.warmupToggleTextActive]}>W</Text>
+                <Text style={[styles.typePillText, isWarmup && styles.typePillTextWarmup]}>
+                  {isWarmup ? 'Warmup' : 'Working'}
+                </Text>
               </TouchableOpacity>
-              <View style={{ flex: 1, marginRight: 6 }}>
+
+              <View style={{ width: 96, justifyContent: 'center', paddingRight: 6 }}>
+                <Text style={styles.desktopPrevColText} numberOfLines={1}>
+                  {past ? `${fmtKg(past.weight)}×${past.reps || 0}` : '—'}
+                </Text>
+              </View>
+
+              <View style={{ flex: 1, marginRight: 8 }}>
                 <TextInput
                   style={[styles.logInputCompact, isSetDone && styles.logInputDisabled]}
-                  placeholder="0.0"
-                  placeholderTextColor={THEME.textMuted}
+                  placeholder={kgPlaceholder}
+                  placeholderTextColor={THEME.textDim}
                   keyboardType="decimal-pad"
+                  inputMode="decimal"
                   editable={!isSetDone}
-                  value={sets?.[setIndex]?.weight || ''}
+                  value={st.weight || ''}
                   onChangeText={(val) => onUpdateCell(exercise.id, setIndex, 'weight', val)}
                 />
               </View>
-              <View style={{ flex: 1, marginRight: 6 }}>
+
+              <View style={{ flex: 1, marginRight: 8 }}>
                 <TextInput
                   style={[styles.logInputCompact, isSetDone && styles.logInputDisabled]}
-                  placeholder="0"
-                  placeholderTextColor={THEME.textMuted}
+                  placeholder={repsPlaceholder}
+                  placeholderTextColor={THEME.textDim}
                   keyboardType="numeric"
+                  inputMode="numeric"
                   editable={!isSetDone}
-                  value={sets?.[setIndex]?.reps || ''}
+                  value={st.reps || ''}
                   onChangeText={(val) => onUpdateCell(exercise.id, setIndex, 'reps', val)}
                 />
               </View>
+
               <TouchableOpacity
-                style={[styles.rirBtn, rirVal != null && styles.rirBtnActive]}
+                style={[styles.rirBtn, { width: 54, marginRight: 8 }, rirVal != null && styles.rirBtnActive]}
                 onPress={() => { haptic(8); onOpenRir && onOpenRir(exercise.id, setIndex, exercise.name, rirVal); }}
                 activeOpacity={0.75}
               >
@@ -1104,24 +1145,146 @@ function ExerciseSetLogger({
                   {rirVal != null ? `${rirVal}` : 'RIR'}
                 </Text>
               </TouchableOpacity>
-              {isSetDone && !isWarmup && isNewRecord(sets?.[setIndex], records) ? (
-                <View style={styles.prBadge}><Text style={styles.prBadgeText}>PR</Text></View>
-              ) : (
-                <TouchableOpacity style={styles.timerTriggerBtn} onPress={onTriggerTimer}>
-                  <Ionicons name="stopwatch-outline" size={20} color={THEME.accent} />
+
+              <View style={{ width: 42, alignItems: 'center', justifyContent: 'center' }}>
+                <TouchableOpacity
+                  style={[
+                    styles.doneCircleBtn,
+                    isSetDone && styles.doneCircleBtnActive
+                  ]}
+                  onPress={() => handleToggle(setIndex)}
+                  activeOpacity={0.75}
+                  accessibilityLabel={isSetDone ? `Uncheck set ${setBadgeLabel}` : `Complete set ${setBadgeLabel}`}
+                >
+                  {isSetDone ? (
+                    <PopIcon active={isSetDone}>
+                      <Ionicons name="checkmark-sharp" size={18} color="#FFFFFF" />
+                    </PopIcon>
+                  ) : (
+                    <Ionicons name="checkmark-sharp" size={17} color={THEME.textMuted} />
+                  )}
                 </TouchableOpacity>
-              )}
+                {isPR ? <View style={styles.prTinyBadge}><Text style={styles.prBadgeText}>PR</Text></View> : null}
+              </View>
             </View>
-            {past ? (
-              <Text style={styles.prevSetLine}>
-                Prev set {setIndex + 1}: {past.weight || 0} kg × {past.reps || 0}
-              </Text>
+          );
+        }
+
+        // Mobile thumb-first set card
+        return (
+          <View key={setIndex} style={[styles.mobileSetCard, isSetDone && styles.setRowCompleted]}>
+            <View style={styles.logMetricsRowHeader}>
+              <TouchableOpacity
+                style={[
+                  styles.mobileSetBadge,
+                  isWarmup && styles.mobileSetBadgeWarmup,
+                  isSetDone && styles.mobileSetBadgeDone
+                ]}
+                onPress={() => { haptic(8); onToggleWarmup && onToggleWarmup(exercise.id, setIndex); }}
+                activeOpacity={0.75}
+                accessibilityLabel={`Toggle warmup for set ${setBadgeLabel}`}
+              >
+                <Text style={[
+                  styles.mobileSetBadgeText,
+                  isWarmup && { color: THEME.warning },
+                  isSetDone && { color: THEME.success }
+                ]}>
+                  {setBadgeLabel}
+                </Text>
+              </TouchableOpacity>
+
+              <View style={{ flex: 1, marginLeft: 8, marginRight: 6 }}>
+                <TextInput
+                  style={[styles.logInputCompact, isSetDone && styles.logInputDisabled]}
+                  placeholder={kgPlaceholder}
+                  placeholderTextColor={THEME.textDim}
+                  keyboardType="decimal-pad"
+                  inputMode="decimal"
+                  editable={!isSetDone}
+                  value={st.weight || ''}
+                  onChangeText={(val) => onUpdateCell(exercise.id, setIndex, 'weight', val)}
+                />
+              </View>
+
+              <View style={{ flex: 1, marginRight: 6 }}>
+                <TextInput
+                  style={[styles.logInputCompact, isSetDone && styles.logInputDisabled]}
+                  placeholder={repsPlaceholder}
+                  placeholderTextColor={THEME.textDim}
+                  keyboardType="numeric"
+                  inputMode="numeric"
+                  editable={!isSetDone}
+                  value={st.reps || ''}
+                  onChangeText={(val) => onUpdateCell(exercise.id, setIndex, 'reps', val)}
+                />
+              </View>
+
+              <TouchableOpacity
+                style={[styles.rirBtn, { width: 44, marginRight: 6 }, rirVal != null && styles.rirBtnActive]}
+                onPress={() => { haptic(8); onOpenRir && onOpenRir(exercise.id, setIndex, exercise.name, rirVal); }}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.rirBtnText, rirVal != null && styles.rirBtnTextActive]}>
+                  {rirVal != null ? `${rirVal}` : 'RIR'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.doneCircleBtn, isSetDone && styles.doneCircleBtnActive]}
+                onPress={() => handleToggle(setIndex)}
+                activeOpacity={0.75}
+                accessibilityLabel={isSetDone ? `Uncheck set ${setBadgeLabel}` : `Complete set ${setBadgeLabel}`}
+              >
+                {isSetDone ? (
+                  <PopIcon active={isSetDone}>
+                    <Ionicons name="checkmark-sharp" size={18} color="#FFFFFF" />
+                  </PopIcon>
+                ) : (
+                  <Ionicons name="checkmark-sharp" size={17} color={THEME.textMuted} />
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {(past || isPR || isWarmup) ? (
+              <View style={styles.mobileSetSubRow}>
+                <Text style={styles.prevSetLine}>
+                  {past ? `Prev: ${fmtKg(past.weight)} kg × ${past.reps || 0}` : ''}
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  {isPR ? <View style={[styles.prBadge, { marginRight: 6 }]}><Text style={styles.prBadgeText}>PR</Text></View> : null}
+                  {isWarmup ? <Text style={styles.warmupSubTag}>Warmup · tap {setBadgeLabel} to toggle</Text> : null}
+                </View>
+              </View>
             ) : null}
           </View>
         );
       })}
 
-      <ExerciseMuscleMap muscles={parentMuscles} labels={rawMuscles} />
+      {/* Full-width dashed + Add Set button + optional remove last set */}
+      <View style={styles.addSetFooterRow}>
+        <TouchableOpacity
+          style={styles.dashedAddSetBtn}
+          onPress={() => { haptic(8); onAddSet(exercise.id); }}
+          activeOpacity={0.75}
+        >
+          <Ionicons name="add" size={16} color={THEME.textMuted} style={{ marginRight: 6 }} />
+          <Text style={styles.dashedAddSetText}>Add Set</Text>
+        </TouchableOpacity>
+        {rowCount > 1 ? (
+          <TouchableOpacity
+            style={styles.removeLastSetBtn}
+            onPress={() => { haptic(8); onRemoveSet(exercise.id); }}
+            activeOpacity={0.75}
+            accessibilityLabel="Remove last set"
+          >
+            <Ionicons name="remove-outline" size={16} color={THEME.textMuted} />
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      {!isWide ? (
+        <ExerciseMuscleMap compact muscles={parentMuscles} labels={rawMuscles} accentColor={THEME.success} />
+      ) : null}
     </View>
   );
 }
@@ -1139,20 +1302,19 @@ function HorizontalExercisePager({
   onCancel,
   cancelLabel,
   renderExercise,
-  pagerRef
+  pagerRef,
+  isWide,
+  onActiveIndexChange
 }) {
-  const scrollRef = useRef(null);
-  const [pageWidth, setPageWidth] = useState(() => Math.max(260, Math.min(Dimensions.get('window').width - 68, 492)));
   const [activeIndex, setActiveIndex] = useState(0);
+  const swipeStartRef = useRef(null);
   const totalPages = exercises.length + 1;
 
   const goToPage = useCallback((idx) => {
     const clamped = Math.max(0, Math.min(totalPages - 1, idx));
     setActiveIndex(clamped);
-    if (scrollRef.current && pageWidth > 0) {
-      scrollRef.current.scrollTo({ x: clamped * pageWidth, y: 0, animated: true });
-    }
-  }, [totalPages, pageWidth]);
+    if (onActiveIndexChange) onActiveIndexChange(clamped);
+  }, [totalPages, onActiveIndexChange]);
 
   useEffect(() => {
     if (pagerRef) {
@@ -1161,18 +1323,14 @@ function HorizontalExercisePager({
   }, [pagerRef, goToPage]);
 
   useEffect(() => {
+    if (onActiveIndexChange) onActiveIndexChange(activeIndex);
+  }, [activeIndex, onActiveIndexChange]);
+
+  useEffect(() => {
     if (activeIndex > totalPages - 1) {
       goToPage(Math.max(0, totalPages - 1));
     }
   }, [totalPages, activeIndex, goToPage]);
-
-  const handleScrollEnd = (e) => {
-    if (!pageWidth) return;
-    const x = e.nativeEvent?.contentOffset?.x || 0;
-    const idx = Math.round(x / pageWidth);
-    const clamped = Math.max(0, Math.min(totalPages - 1, idx));
-    if (clamped !== activeIndex) setActiveIndex(clamped);
-  };
 
   const completedSets = exercises.reduce((sum, ex) => {
     const sets = activeWorkoutLogs?.[ex.id] || [];
@@ -1182,28 +1340,43 @@ function HorizontalExercisePager({
 
   const isFinishSlide = activeIndex >= exercises.length;
   const currentEx = !isFinishSlide ? exercises[activeIndex] : null;
+  const nextEx = activeIndex + 1 < exercises.length ? exercises[activeIndex + 1] : null;
   const currentMuscles = currentEx ? resolveExerciseCategories(currentEx.name, customExerciseMuscles) : [];
 
   return (
     <View
       style={styles.pagerWrap}
-      onLayout={(e) => {
-        const w = Math.floor(e.nativeEvent.layout.width);
-        if (w > 120 && Math.abs(w - pageWidth) > 1) setPageWidth(w);
+      onTouchStart={(e) => {
+        const t = e.nativeEvent?.touches?.[0];
+        if (t) swipeStartRef.current = { x: t.pageX, y: t.pageY };
+      }}
+      onTouchEnd={(e) => {
+        const start = swipeStartRef.current;
+        const t = e.nativeEvent?.changedTouches?.[0];
+        swipeStartRef.current = null;
+        if (!start || !t) return;
+        const dx = t.pageX - start.x;
+        const dy = t.pageY - start.y;
+        if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+          if (dx < 0 && activeIndex < totalPages - 1) goToPage(activeIndex + 1);
+          else if (dx > 0 && activeIndex > 0) goToPage(activeIndex - 1);
+        }
       }}
     >
       <View style={styles.pagerTopBar}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-          <Text style={styles.pagerCounterText}>
-            {exercises.length === 0
-              ? 'No exercises yet'
-              : isFinishSlide
-                ? 'Wrap Up'
-                : `Exercise ${activeIndex + 1} / ${exercises.length}`}
-          </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, flexWrap: 'wrap' }}>
+          <View style={styles.pagerIndexPill}>
+            <Text style={styles.pagerCounterText}>
+              {exercises.length === 0
+                ? 'No exercises yet'
+                : isFinishSlide
+                  ? 'Wrap Up'
+                  : `Exercise ${activeIndex + 1} / ${exercises.length}`}
+            </Text>
+          </View>
           {currentMuscles.length > 0 ? (
             <View style={styles.pagerMuscleBadge}>
-              <Text style={styles.pagerMuscleText}>{currentMuscles.join(' · ')}</Text>
+              <Text style={styles.pagerMuscleText}>{currentMuscles.slice(0, 2).join(' · ')}</Text>
             </View>
           ) : null}
         </View>
@@ -1213,14 +1386,14 @@ function HorizontalExercisePager({
             disabled={activeIndex <= 0}
             onPress={() => goToPage(activeIndex - 1)}
           >
-            <Ionicons name="chevron-back" size={16} color={activeIndex <= 0 ? THEME.textMuted : THEME.text} />
+            <Ionicons name="chevron-back" size={16} color={activeIndex <= 0 ? THEME.textDim : THEME.text} />
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.pagerNavBtn, { marginLeft: 6 }, activeIndex >= totalPages - 1 && styles.pagerNavBtnDisabled]}
             disabled={activeIndex >= totalPages - 1}
             onPress={() => goToPage(activeIndex + 1)}
           >
-            <Ionicons name="chevron-forward" size={16} color={activeIndex >= totalPages - 1 ? THEME.textMuted : THEME.text} />
+            <Ionicons name="chevron-forward" size={16} color={activeIndex >= totalPages - 1 ? THEME.textDim : THEME.text} />
           </TouchableOpacity>
         </View>
       </View>
@@ -1258,28 +1431,31 @@ function HorizontalExercisePager({
         </View>
       ) : null}
 
-      <ScrollView
-        ref={scrollRef}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        decelerationRate="fast"
-        nestedScrollEnabled
-        keyboardShouldPersistTaps="handled"
-        scrollEventThrottle={16}
-        onMomentumScrollEnd={handleScrollEnd}
-        onScrollEndDrag={(e) => {
-          if (Platform.OS === 'web') handleScrollEnd(e);
-        }}
-        style={{ width: pageWidth }}
-      >
-        {exercises.map((ex, idx) => (
-          <View key={ex.id || idx} style={[styles.pagerSlide, { width: pageWidth }]}>
-            {renderExercise(ex, idx)}
+      {!isFinishSlide && currentEx ? (
+        <View>
+          {renderExercise(currentEx, activeIndex)}
+          <View style={styles.pagerFooterRow}>
+            <TouchableOpacity
+              style={[styles.pagerFooterBtn, activeIndex <= 0 && styles.pagerNavBtnDisabled]}
+              disabled={activeIndex <= 0}
+              onPress={() => goToPage(activeIndex - 1)}
+            >
+              <Ionicons name="arrow-back" size={14} color={activeIndex <= 0 ? THEME.textDim : THEME.textMuted} />
+              <Text style={[styles.pagerFooterBtnText, activeIndex <= 0 && { color: THEME.textDim }]}>Previous</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.pagerFooterNextBtn}
+              onPress={() => goToPage(activeIndex + 1)}
+            >
+              <Text style={styles.pagerFooterNextText} numberOfLines={1}>
+                {nextEx ? `Next: ${nextEx.name}` : 'Finish & Save'}
+              </Text>
+              <Ionicons name="arrow-forward" size={14} color={THEME.accent} />
+            </TouchableOpacity>
           </View>
-        ))}
-
-        <View style={[styles.pagerSlide, styles.pagerEndSlide, { width: pageWidth }]}>
+        </View>
+      ) : (
+        <View style={styles.pagerEndSlide}>
           <View style={styles.pagerEndHeader}>
             <Ionicons name={exercises.length > 0 ? 'flag-outline' : 'barbell-outline'} size={22} color={THEME.accent} />
             <Text style={styles.pagerEndTitle}>
@@ -1323,7 +1499,7 @@ function HorizontalExercisePager({
             </TouchableOpacity>
           ) : null}
         </View>
-      </ScrollView>
+      )}
     </View>
   );
 }
@@ -1363,6 +1539,7 @@ export default function App() {
   // Routine id the active logs were last initialized for (lets a restored draft survive the init effect)
   const routineInitIdRef = useRef(null);
   const workoutPagerRef = useRef(null);
+  const [activePagerIndex, setActivePagerIndex] = useState(0);
 
   const [isSpontaneousMode, setIsSpontaneousMode] = useState(false);
   const [spontaneousExercises, setSpontaneousExercises] = useState([]);
@@ -2820,6 +2997,7 @@ export default function App() {
   };
 
   const handleToggleSetComplete = (exId, setIndex) => {
+    const wasDone = !!(activeWorkoutLogs?.[exId]?.[setIndex]?.done);
     setActiveWorkoutLogs((prev) => {
       const updated = { ...prev };
       const row = [...(updated[exId] || [])];
@@ -2828,6 +3006,10 @@ export default function App() {
       updated[exId] = row;
       return updated;
     });
+    if (!wasDone) {
+      setTimerSeconds(timerDuration);
+      setTimerActive(true);
+    }
   };
 
   const handleToggleSetWarmup = (exId, setIndex) => {
@@ -2874,6 +3056,14 @@ export default function App() {
   const handleTriggerTimer = () => {
     setTimerSeconds(timerDuration);
     setTimerActive(true);
+  };
+
+  const adjustTimerSeconds = (delta) => {
+    haptic(6);
+    setTimerSeconds((prev) => {
+      const base = prev > 0 ? prev : timerDuration;
+      return Math.max(5, base + delta);
+    });
   };
 
   const handleSaveWorkoutSession = () => {
@@ -3539,52 +3729,78 @@ export default function App() {
     </View>
   );
 
-  const renderTimerBanner = () => (
-    <>
-      <View style={styles.timerPresetRow}>
-        {TIMER_PRESETS.map((sec) => (
-          <TouchableOpacity
-            key={sec}
-            style={[
-              styles.timerPresetBtn,
-              timerDuration === sec && styles.timerPresetBtnActive
-            ]}
-            onPress={() => {
-              setTimerDuration(sec);
-              if (timerActive || timerSeconds > 0) {
+  const timerProgressRatio = timerDuration > 0 && timerSeconds > 0
+    ? Math.min(1, Math.max(0, timerSeconds / timerDuration))
+    : 0;
+
+  const renderInlineRestBar = () => (
+    <View style={styles.inlineRestWrap}>
+      <View style={styles.inlineRestTopRow}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
+          <Ionicons name="stopwatch-outline" size={14} color={THEME.textMuted} style={{ marginRight: 6 }} />
+          <Text style={styles.inlineRestLabel}>REST</Text>
+          {TIMER_PRESETS.map((sec) => (
+            <TouchableOpacity
+              key={sec}
+              style={[
+                styles.timerPresetBtn,
+                timerDuration === sec && styles.timerPresetBtnActive
+              ]}
+              onPress={() => {
+                haptic(6);
+                setTimerDuration(sec);
                 setTimerSeconds(sec);
                 setTimerActive(true);
-              }
-            }}
+              }}
+            >
+              <Text style={[
+                styles.timerPresetText,
+                timerDuration === sec && styles.timerPresetTextActive
+              ]}>
+                {sec < 60 ? `${sec}s` : `${sec / 60}m`}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {timerSeconds > 0 ? (
+          isWide ? (
+            <View style={styles.inlineRestControls}>
+              <TouchableOpacity style={styles.inlineRestStepBtn} onPress={() => adjustTimerSeconds(-15)}>
+                <Text style={styles.inlineRestStepText}>-15s</Text>
+              </TouchableOpacity>
+              <Text style={styles.inlineRestClock}>{formatTimerString(timerSeconds)}</Text>
+              <TouchableOpacity style={styles.inlineRestStepBtn} onPress={() => adjustTimerSeconds(15)}>
+                <Text style={styles.inlineRestStepText}>+15s</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.inlineRestSkipBtn} onPress={() => { setTimerSeconds(0); setTimerActive(false); }}>
+                <Text style={styles.inlineRestSkipText}>Skip</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null
+        ) : (
+          <TouchableOpacity
+            style={styles.inlineRestStartBtn}
+            onPress={() => { haptic(8); handleTriggerTimer(); }}
           >
-            <Text style={[
-              styles.timerPresetText,
-              timerDuration === sec && styles.timerPresetTextActive
-            ]}>
-              {sec < 60 ? `${sec}s` : `${sec / 60}m`}
-            </Text>
+            <Ionicons name="play" size={11} color={THEME.accent} style={{ marginRight: 4 }} />
+            <Text style={styles.inlineRestStartText}>{formatTimerString(timerDuration)}</Text>
           </TouchableOpacity>
-        ))}
+        )}
       </View>
 
-      {timerSeconds > 0 && (
-        <View style={styles.timerBanner}>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Ionicons name="stopwatch" size={18} color={THEME.accent} style={{ marginRight: 6 }} />
-            <Text style={styles.timerBannerText}>
-              Rest: <Text style={{ color: THEME.accent }}>{formatTimerString(timerSeconds)}</Text>
-            </Text>
-          </View>
-          <TouchableOpacity style={styles.timerCancelBtn} onPress={() => { setTimerSeconds(0); setTimerActive(false); }}>
-            <Text style={{ color: '#EF4444', fontWeight: '700', fontSize: 12 }}>Skip</Text>
-          </TouchableOpacity>
+      {isWide && timerSeconds > 0 ? (
+        <View style={styles.inlineRestTrack}>
+          <View style={[styles.inlineRestFill, { width: `${Math.round(timerProgressRatio * 100)}%` }]} />
         </View>
-      )}
-    </>
+      ) : null}
+    </View>
   );
 
   const loggerProps = {
     customExerciseMuscles,
+    isWide,
+    renderRestBar: renderInlineRestBar,
     onUpdateCell: handleUpdateLogCell,
     onToggleDone: handleToggleSetComplete,
     onToggleWarmup: handleToggleSetWarmup,
@@ -3621,98 +3837,173 @@ export default function App() {
 
       <View style={styles.container}>
 
-      <View style={[styles.header, isWide && styles.headerWide]}>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <View style={styles.brandMarkBox}>
-            <Ionicons name="flash" size={16} color={THEME.accent} />
+      {isWide ? (
+        <View style={styles.desktopTopBar}>
+          <View style={styles.desktopTopLeft}>
+            <View style={styles.brandMarkBox}>
+              <Ionicons name="flash" size={15} color={THEME.accent} />
+            </View>
+            <Text style={styles.headerTitle}>KatTracker</Text>
+            <LevelPill profile={profile} onPress={() => { haptic(8); setCurrentTab('profile'); }} />
+            <StreakBadge profile={profile} onPress={() => { haptic(8); setCurrentTab('profile'); }} />
+            {currentActiveRoutine ? (
+              <View style={styles.topSplitBadge}>
+                <Text style={styles.topSplitBadgeText}>{currentActiveRoutine.name}</Text>
+              </View>
+            ) : isSpontaneousMode ? (
+              <View style={styles.topSplitBadge}>
+                <Text style={styles.topSplitBadgeText}>Spontaneous</Text>
+              </View>
+            ) : null}
           </View>
-          <Text style={styles.headerTitle}>KatTracker</Text>
-          <LevelPill profile={profile} onPress={() => { haptic(8); setCurrentTab('profile'); }} />
-          <StreakBadge profile={profile} onPress={() => { haptic(8); setCurrentTab('profile'); }} />
-        </View>
-        <View style={{ alignItems: 'flex-end' }}>
-          <Text style={styles.headerSubtitle}>{todayStr}</Text>
-          {(workoutStartedAt || ((isSpontaneousMode || isGymDayChecked) && workoutElapsedSeconds > 0)) ? (
-            <LiveWorkoutClock
-              startedAt={workoutStartedAt}
-              pausedSeconds={workoutElapsedSeconds}
-              prefix={workoutStartedAt ? '● ' : ''}
-              style={styles.headerWorkoutTime}
-            />
-          ) : null}
-        </View>
-      </View>
 
-      <PRBanner banner={prBanner} />
-      <View style={[styles.workspaceBody, isWide && styles.workspaceBodyWide]}>
-        {isWide && (
-          <View style={styles.desktopNavRail}>
-            <Text style={styles.railSectionLabel}>NAVIGATION</Text>
+          <View style={styles.desktopTopTabs}>
             {[
-              { id: 'today', label: 'Today', icon: 'today-outline', activeIcon: 'today' },
-              { id: 'routines', label: 'Routines', icon: 'barbell-outline', activeIcon: 'barbell' },
-              { id: 'profile', label: 'Profile', isKat: true },
-              { id: 'schedule', label: 'Schedule', icon: 'calendar-outline', activeIcon: 'calendar' },
-              { id: 'history', label: 'History', icon: 'stats-chart-outline', activeIcon: 'stats-chart' },
+              { id: 'today', label: 'Workout', icon: 'barbell-outline' },
+              { id: 'routines', label: 'Routines', icon: 'layers-outline' },
+              { id: 'schedule', label: 'Schedule', icon: 'calendar-outline' },
+              { id: 'history', label: 'History', icon: 'stats-chart-outline' },
+              { id: 'profile', label: 'Kat', isKat: true },
             ].map((nav) => {
               const active = currentTab === nav.id;
               return (
                 <TouchableOpacity
                   key={nav.id}
-                  style={[styles.desktopNavItem, active && styles.desktopNavItemActive]}
+                  style={[styles.desktopTopTabBtn, active && styles.desktopTopTabBtnActive]}
                   onPress={() => {
                     setCurrentTab(nav.id);
                     if (nav.id === 'history') setHistoryPane('log');
                   }}
                 >
-                  {active && <View style={styles.desktopNavActiveBar} />}
                   {nav.isKat ? (
-                    <CatMini size={20} equipped={cat.equipped} mood={katAutoMood} active={active} />
+                    <CatMini size={16} equipped={cat.equipped} mood={katAutoMood} active={active} />
                   ) : (
-                    <Ionicons
-                      name={active ? nav.activeIcon : nav.icon}
-                      size={18}
-                      color={active ? THEME.accent : THEME.textMuted}
-                    />
+                    <Ionicons name={nav.icon} size={14} color={active ? '#FFF' : THEME.textMuted} />
                   )}
-                  <Text style={[styles.desktopNavLabel, active && styles.desktopNavLabelActive]}>
-                    {nav.label}
-                  </Text>
+                  <Text style={[styles.desktopTopTabText, active && styles.desktopTopTabTextActive]}>{nav.label}</Text>
                 </TouchableOpacity>
               );
             })}
-
-            <View style={styles.railDivider} />
-            <Text style={styles.railSectionLabel}>QUICK ACTIONS</Text>
-            <TouchableOpacity
-              style={styles.desktopRailAction}
-              onPress={() => {
-                setCurrentTab('today');
-                setTodayPane('stats');
-              }}
-            >
-              <Ionicons name="pulse-outline" size={16} color={THEME.textMuted} />
-              <Text style={styles.desktopRailActionText}>Recovery & Volume</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.desktopRailAction}
-              onPress={() => {
-                setCurrentTab('history');
-                setHistoryPane('prs');
-              }}
-            >
-              <Ionicons name="trophy-outline" size={16} color={THEME.textMuted} />
-              <Text style={styles.desktopRailActionText}>Personal Records</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.desktopRailAction}
-              onPress={() => { haptic(8); setCurrentTab('profile'); }}
-            >
-              <Ionicons name="color-palette-outline" size={16} color={THEME.textMuted} />
-              <Text style={styles.desktopRailActionText}>Profile & Theme</Text>
-            </TouchableOpacity>
           </View>
-        )}
+
+          <View style={styles.desktopTopRight}>
+            {(workoutStartedAt || isSpontaneousMode || isGymDayChecked) ? (
+              <View style={styles.topLivePill}>
+                <View style={styles.workoutLiveDot} />
+                <LiveWorkoutClock
+                  startedAt={workoutStartedAt}
+                  pausedSeconds={workoutElapsedSeconds}
+                  style={styles.topLiveClockText}
+                />
+                <Text style={styles.topLiveWord}>LIVE</Text>
+              </View>
+            ) : (
+              <Text style={styles.headerSubtitle}>{todayStr}</Text>
+            )}
+
+            {(impromptuRoutine || isSpontaneousMode || isGymDayChecked) ? (
+              <TouchableOpacity
+                style={styles.topSwitchBtn}
+                onPress={() => {
+                  if (isSpontaneousMode) {
+                    cancelEditingSession();
+                  } else if (impromptuRoutine) {
+                    setImpromptuRoutine(null);
+                    setActiveWorkoutLogs({});
+                    resetLiveSessionExtras();
+                    haltWorkoutClock(true);
+                    setIsGymDayChecked(false);
+                  } else {
+                    setIsGymDayChecked(false);
+                    haltWorkoutClock(false);
+                  }
+                }}
+              >
+                <Text style={styles.topSwitchBtnText}>{isSpontaneousMode ? 'Cancel' : 'Switch'}</Text>
+              </TouchableOpacity>
+            ) : null}
+
+            {(!isKatFedToday && cat?.lastCheckInDate !== todayStr) ? (
+              <TouchableOpacity
+                style={styles.topKatSnackBtn}
+                onPress={() => {
+                  haptic(8);
+                  handleCatChange({ ...cat, lastCheckInDate: todayStr });
+                  setCurrentTab('profile');
+                }}
+              >
+                <CatMini size={18} equipped={cat.equipped} mood={katAutoMood} active />
+                <Text style={styles.topKatSnackText}>Feed Kat →</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </View>
+      ) : (
+        <View style={styles.mobileHeader}>
+          <TouchableOpacity
+            style={styles.mobileHeaderKatGroup}
+            onPress={() => { haptic(8); setCurrentTab('profile'); }}
+            activeOpacity={0.8}
+          >
+            <View style={styles.mobileAvatarRing}>
+              <CatMini size={26} equipped={cat.equipped} mood={katAutoMood} active />
+            </View>
+            <View style={{ marginLeft: 8 }}>
+              <Text style={styles.mobileHeaderKatName} numberOfLines={1}>
+                {cat?.name?.trim() || 'Kat'}
+              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={styles.mobileHeaderLvText}>LV {profile.level}</Text>
+                {profile.streak >= 3 ? (
+                  <Text style={styles.mobileHeaderMultText}> · {streakMultiplier(profile.streak).toFixed(2).replace(/\.00$/, '')}x</Text>
+                ) : null}
+              </View>
+            </View>
+          </TouchableOpacity>
+
+          <View style={styles.mobileHeaderCenter}>
+            <Text style={styles.mobileHeaderTitle} numberOfLines={1}>
+              {currentActiveRoutine
+                ? currentActiveRoutine.name
+                : isSpontaneousMode
+                  ? (isEditingSavedWorkout ? 'Edit Workout' : 'Spontaneous')
+                  : 'KatTracker'}
+            </Text>
+            {(currentActiveRoutine || isSpontaneousMode) && (workoutStartedAt || isGymDayChecked || isSpontaneousMode) ? (
+              <View style={styles.mobileSessionBadge}>
+                <Text style={styles.mobileSessionBadgeText}>Session Active</Text>
+              </View>
+            ) : (
+              <Text style={styles.headerSubtitle}>{todayStr}</Text>
+            )}
+          </View>
+
+          <View style={styles.mobileHeaderRight}>
+            {(workoutStartedAt || ((isSpontaneousMode || isGymDayChecked) && workoutElapsedSeconds > 0)) ? (
+              <View style={styles.mobileLiveTimerGroup}>
+                <View style={styles.mobileClockBox}>
+                  <LiveWorkoutClock
+                    startedAt={workoutStartedAt}
+                    pausedSeconds={workoutElapsedSeconds}
+                    style={styles.mobileClockText}
+                  />
+                </View>
+                {workoutStartedAt ? (
+                  <View style={styles.mobileLiveBadge}>
+                    <View style={styles.mobileLiveDot} />
+                    <Text style={styles.mobileLiveText}>LIVE</Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : (
+              <StreakBadge profile={profile} onPress={() => { haptic(8); setCurrentTab('profile'); }} />
+            )}
+          </View>
+        </View>
+      )}
+
+      <PRBanner banner={prBanner} />
+      <View style={[styles.workspaceBody, isWide && styles.workspaceBodyWide]}>
       <ScrollView
         style={styles.mainScroll}
         contentContainerStyle={[styles.scrollContainer, isWide && styles.scrollContainerWide]}
@@ -3721,9 +4012,33 @@ export default function App() {
 
         {currentTab === 'today' && (
           <View>
-            <Text style={styles.viewTitle}>Today's Workout</Text>
+            {!(isWide && (isSpontaneousMode || (currentActiveRoutine && isGymDayChecked))) ? (
+              <View style={styles.todayTopTitleRow}>
+                <Text style={[styles.viewTitle, { marginBottom: 0 }]}>
+                  {isSpontaneousMode
+                    ? (isEditingSavedWorkout ? 'Editing Workout' : 'Spontaneous Session')
+                    : (currentActiveRoutine && isGymDayChecked)
+                      ? currentActiveRoutine.name
+                      : "Today's Workout"}
+                </Text>
+                {(impromptuRoutine && !isWide) ? (
+                  <TouchableOpacity
+                    style={styles.mobileClearChip}
+                    onPress={() => {
+                      setImpromptuRoutine(null);
+                      setActiveWorkoutLogs({});
+                      resetLiveSessionExtras();
+                      haltWorkoutClock(true);
+                      setIsGymDayChecked(false);
+                    }}
+                  >
+                    <Text style={styles.mobileClearChipText}>Switch</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            ) : null}
 
-            {(!isKatFedToday && cat?.lastCheckInDate !== todayStr) ? (
+            {(!isWide && !isKatFedToday && cat?.lastCheckInDate !== todayStr) ? (
               <TouchableOpacity
                 style={styles.katCheckInBanner}
                 activeOpacity={0.85}
@@ -3733,7 +4048,7 @@ export default function App() {
                   setCurrentTab('profile');
                 }}
               >
-                <CatMini size={36} equipped={cat.equipped} mood={katAutoMood} active />
+                <CatMini size={34} equipped={cat.equipped} mood={katAutoMood} active />
                 <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
                   <Text style={styles.katCheckInTitle}>{dailyKatCheckInText}</Text>
                   <Text style={styles.katCheckInSub}>Tap to visit & feed your Kat</Text>
@@ -4036,25 +4351,11 @@ export default function App() {
                 </View>
               </>
             ) : isSpontaneousMode ? (
-              <View style={[styles.card, { borderLeftWidth: 5, borderLeftColor: THEME.accent }]}>
-                <View style={styles.rowBetween}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.cardTitle}>
-                      {isEditingSavedWorkout ? 'Editing Workout' : 'Spontaneous Session'}
-                    </Text>
-                    <Text style={styles.cardMutedText}>
-                      {isEditingSavedWorkout
-                        ? `Updating ${editingHistoryDate || todayStr}`
-                        : 'Build a freestyle workout'}
-                    </Text>
-                  </View>
-                </View>
-
-                {renderWorkoutClock()}
-                {renderTimerBanner()}
-
+              <View style={styles.activeSessionCard}>
                 <HorizontalExercisePager
                   pagerRef={workoutPagerRef}
+                  isWide={isWide}
+                  onActiveIndexChange={setActivePagerIndex}
                   exercises={spontaneousExercises}
                   activeWorkoutLogs={activeWorkoutLogs}
                   customExerciseMuscles={customExerciseMuscles}
@@ -4121,7 +4422,7 @@ export default function App() {
                       {routines.map(r => (
                         <TouchableOpacity
                           key={r.id}
-                          style={[styles.flexibleRoutineItem, { borderLeftColor: r.color }]}
+                          style={styles.flexibleRoutineItem}
                           onPress={() => handleStartExtraRoutine(r)}
                         >
                           <Text style={{ color: THEME.text, fontWeight: '600' }}>Start {r.name}</Text>
@@ -4134,19 +4435,22 @@ export default function App() {
               </>
             ) : (
               <>
-                {currentActiveRoutine ? (
-                  <View style={[styles.card, { borderLeftWidth: 5, borderLeftColor: currentActiveRoutine.color }]}>
+                {currentActiveRoutine && !isGymDayChecked ? (
+                  <View style={styles.card}>
                     <View style={styles.rowBetween}>
                       <View style={{ flex: 1, marginRight: 8 }}>
-                        <Text style={styles.cardTitle}>{currentActiveRoutine.name}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          <View style={[styles.routineColorDot, { backgroundColor: currentActiveRoutine.color || THEME.accent }]} />
+                          <Text style={styles.cardTitle}>{currentActiveRoutine.name}</Text>
+                        </View>
                         <Text style={styles.cardMutedText}>
                           {impromptuRoutine
                             ? (isTodayCompleted ? 'Extra session for today' : 'Loaded for today')
                             : `Scheduled for ${getTodayDayName()}`}
                         </Text>
                       </View>
-                      <View style={[styles.badge, { backgroundColor: currentActiveRoutine.color + '22' }]}>
-                        <Text style={{ color: currentActiveRoutine.color, fontWeight: '700', fontSize: 12 }}>
+                      <View style={[styles.badge, { backgroundColor: THEME.surfaceLight, borderWidth: 1, borderColor: THEME.border }]}>
+                        <Text style={{ color: THEME.text, fontWeight: '700', fontSize: 12, ...TABULAR_NUMS }}>
                           {currentActiveRoutine.exercises.length + sessionExtraExercises.length} Exercises
                         </Text>
                       </View>
@@ -4162,11 +4466,11 @@ export default function App() {
                           setIsGymDayChecked(false);
                         }}
                       >
-                        <Text style={{ color: '#FF4444', fontSize: 12, fontWeight: '600' }}>Clear Selection</Text>
+                        <Text style={{ color: THEME.textMuted, fontSize: 12, fontWeight: '600' }}>Switch Routine</Text>
                       </TouchableOpacity>
                     )}
                   </View>
-                ) : (
+                ) : currentActiveRoutine && isGymDayChecked ? null : (
                   <View style={styles.card}>
                     <View style={styles.rowBetween}>
                       <View style={{ flex: 1, marginRight: 10 }}>
@@ -4182,7 +4486,7 @@ export default function App() {
                       {routines.map(r => (
                         <TouchableOpacity
                           key={r.id}
-                          style={[styles.flexibleRoutineItem, { borderLeftColor: r.color }]}
+                          style={styles.flexibleRoutineItem}
                           onPress={() => setImpromptuRoutine(r)}
                         >
                           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -4225,59 +4529,51 @@ export default function App() {
                 )}
 
                 {currentActiveRoutine && (
-                  <View style={styles.toggleCard}>
-                    <TouchableOpacity
-                      style={styles.toggleCenterBtn}
-                      activeOpacity={0.8}
-                      onPress={() => {
-                        const next = !isGymDayChecked;
-                        setIsGymDayChecked(next);
-                        if (next) {
-                          beginWorkoutClock(workoutElapsedSeconds);
-                        } else {
+                  isGymDayChecked ? (
+                    <View style={styles.activeSessionCard}>
+                      <HorizontalExercisePager
+                        pagerRef={workoutPagerRef}
+                        isWide={isWide}
+                        onActiveIndexChange={setActivePagerIndex}
+                        exercises={[...currentActiveRoutine.exercises, ...sessionExtraExercises]}
+                        activeWorkoutLogs={activeWorkoutLogs}
+                        customExerciseMuscles={customExerciseMuscles}
+                        workoutNote={workoutNote}
+                        onChangeNote={setWorkoutNote}
+                        onAddExercise={() => setAddWorkoutExModalVisible(true)}
+                        onSaveWorkout={handleSaveWorkoutSession}
+                        saveLabel="Finish & Save Session"
+                        onCancel={() => {
+                          setIsGymDayChecked(false);
                           haltWorkoutClock(false);
-                        }
+                        }}
+                        cancelLabel="Pause Session"
+                        renderExercise={(ex) => (
+                          <ExerciseSetLogger
+                            key={ex.id}
+                            exercise={ex}
+                            sets={activeWorkoutLogs[ex.id]}
+                            pastSets={getPreviousPerformance(ex.name, todayStr)}
+                            records={getRecords(ex.name)}
+                            {...loggerProps}
+                          />
+                        )}
+                      />
+                    </View>
+                  ) : (
+                    <TouchableOpacity
+                      style={styles.startSessionHeroBtn}
+                      activeOpacity={0.85}
+                      onPress={() => {
+                        haptic(12);
+                        setIsGymDayChecked(true);
+                        beginWorkoutClock(workoutElapsedSeconds);
                       }}
                     >
-                      {isGymDayChecked && (
-                        <View style={[styles.checkbox, styles.checkboxChecked, { marginRight: 8 }]}>
-                          <Ionicons name="checkmark" size={14} color={THEME.text} />
-                        </View>
-                      )}
-                      <Text style={styles.toggleText}>
-                        {isGymDayChecked ? "Today's session active" : "Ready to log today's session?"}
-                      </Text>
+                      <Ionicons name="play" size={16} color="#FFFFFF" style={{ marginRight: 8 }} />
+                      <Text style={styles.startSessionHeroText}>Start {currentActiveRoutine.name}</Text>
                     </TouchableOpacity>
-
-                    {isGymDayChecked && (
-                      <View style={{ marginTop: 16 }}>
-                        {renderWorkoutClock()}
-                        {renderTimerBanner()}
-
-                        <HorizontalExercisePager
-                          pagerRef={workoutPagerRef}
-                          exercises={[...currentActiveRoutine.exercises, ...sessionExtraExercises]}
-                          activeWorkoutLogs={activeWorkoutLogs}
-                          customExerciseMuscles={customExerciseMuscles}
-                          workoutNote={workoutNote}
-                          onChangeNote={setWorkoutNote}
-                          onAddExercise={() => setAddWorkoutExModalVisible(true)}
-                          onSaveWorkout={handleSaveWorkoutSession}
-                          saveLabel="Finish & Save Session"
-                          renderExercise={(ex) => (
-                            <ExerciseSetLogger
-                              key={ex.id}
-                              exercise={ex}
-                              sets={activeWorkoutLogs[ex.id]}
-                              pastSets={getPreviousPerformance(ex.name, todayStr)}
-                              records={getRecords(ex.name)}
-                              {...loggerProps}
-                            />
-                          )}
-                        />
-                      </View>
-                    )}
-                  </View>
+                  )
                 )}
 
                 {!isGymDayChecked && (
@@ -4339,9 +4635,12 @@ export default function App() {
               </View>
             ) : (
               routines.map(r => (
-                <View key={r.id} style={[styles.card, { borderLeftWidth: 4, borderLeftColor: r.color }]}>
+                <View key={r.id} style={styles.card}>
                   <View style={styles.rowBetween}>
-                    <Text style={styles.cardTitle}>{r.name}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                      <View style={[styles.routineColorDot, { backgroundColor: r.color || THEME.accent }]} />
+                      <Text style={styles.cardTitle}>{r.name}</Text>
+                    </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                       <TouchableOpacity onPress={() => handleStartEditRoutine(r)} style={{ marginRight: 12 }}>
                         <Ionicons name="pencil" size={18} color={THEME.textMuted} />
@@ -4917,11 +5216,49 @@ export default function App() {
 
       </ScrollView>
 
-        {isWide && (
+        {isWide && (() => {
+          const activeExercisesList = isSpontaneousMode
+            ? spontaneousExercises
+            : (currentActiveRoutine ? [...currentActiveRoutine.exercises, ...sessionExtraExercises] : []);
+          const focusedEx = activeExercisesList[activePagerIndex] || activeExercisesList[0] || null;
+          const focusedRawMuscles = focusedEx ? resolveExerciseCategories(focusedEx.name, customExerciseMuscles) : [];
+          const focusedParentMuscles = Array.from(new Set(
+            focusedRawMuscles.map((m) => GENERIC_PARENT_GROUPS.find((pg) => MUSCLE_SUBGROUPS[pg].includes(m)) || m)
+          ));
+          return (
           <ScrollView style={styles.desktopSummaryRail} contentContainerStyle={styles.desktopSummaryContent} showsVerticalScrollIndicator={false}>
+            <KatSidebarCard
+              profile={profile}
+              cat={cat}
+              autoMood={katAutoMood}
+              onFeedKat={handleFeedKat}
+              onOpenProfile={() => { haptic(8); setCurrentTab('profile'); }}
+            />
+
             <View style={styles.railCard}>
               <View style={styles.rowBetween}>
-                <Text style={styles.railCardLabel}>WEEKLY TELEMETRY</Text>
+                <Text style={styles.railCardLabel}>TARGET MUSCLES</Text>
+                <Text style={styles.railCardMono} numberOfLines={1}>
+                  {focusedEx ? focusedEx.name : 'STANDBY'}
+                </Text>
+              </View>
+              {focusedEx && focusedParentMuscles.length > 0 ? (
+                <ExerciseMuscleMap
+                  sidebar
+                  muscles={focusedParentMuscles}
+                  labels={focusedRawMuscles}
+                  accentColor={THEME.success}
+                />
+              ) : (
+                <Text style={styles.railCardMuted}>
+                  Select a routine or exercise to preview targeted front & back anatomy.
+                </Text>
+              )}
+            </View>
+
+            <View style={styles.railCard}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.railCardLabel}>SESSION & RECOVERY</Text>
                 <Text style={styles.railCardMono}>{daysThisWeek}/{weeklyGoal} DAYS</Text>
               </View>
               <View style={styles.railProgressTrack}>
@@ -4938,12 +5275,12 @@ export default function App() {
               <View style={styles.railMetricRow}>
                 <View style={styles.railMetricCell}>
                   <Text style={styles.railMetricValue}>{gymStreak}</Text>
-                  <Text style={styles.railMetricLabel}>Day Streak</Text>
+                  <Text style={styles.railMetricLabel}>Streak</Text>
                 </View>
                 <View style={styles.railMetricDivider} />
                 <View style={styles.railMetricCell}>
                   <Text style={styles.railMetricValue}>{Object.keys(history).length}</Text>
-                  <Text style={styles.railMetricLabel}>Total Days</Text>
+                  <Text style={styles.railMetricLabel}>Workouts</Text>
                 </View>
                 <View style={styles.railMetricDivider} />
                 <View style={styles.railMetricCell}>
@@ -5050,7 +5387,8 @@ export default function App() {
               );
             })() : null}
           </ScrollView>
-        )}
+          );
+        })()}
       </View>
 
       <Modal visible={recoverySettingsVisible} animationType="fade" transparent>
@@ -5361,7 +5699,7 @@ export default function App() {
             </TouchableOpacity>
 
             {routines.map(r => (
-              <TouchableOpacity key={r.id} style={[styles.flexibleRoutineItem, { borderLeftColor: r.color }]} onPress={() => handleAssignSchedule(r.id)}>
+              <TouchableOpacity key={r.id} style={styles.flexibleRoutineItem} onPress={() => handleAssignSchedule(r.id)}>
                 <Text style={{ color: THEME.text, fontWeight: '600' }}>{r.name}</Text>
               </TouchableOpacity>
             ))}
@@ -6188,21 +6526,56 @@ export default function App() {
         </View>
       </Modal>
 
+      {!isWide && (timerSeconds > 0 || timerActive) ? (
+        <View style={[styles.floatingTimerDock, { bottom: Math.max(insets.bottom, Platform.OS === 'web' ? 18 : 12) + 64 }]}>
+          <View style={styles.floatingTimerPill}>
+            <View style={styles.floatingTimerTop}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Ionicons name="stopwatch" size={16} color={THEME.accent} style={{ marginRight: 6 }} />
+                <Text style={styles.floatingTimerClock}>{formatTimerString(timerSeconds)}</Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <TouchableOpacity style={styles.floatingTimerStepBtn} onPress={() => adjustTimerSeconds(-15)}>
+                  <Text style={styles.floatingTimerStepText}>-15s</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.floatingTimerStepBtn} onPress={() => adjustTimerSeconds(15)}>
+                  <Text style={styles.floatingTimerStepText}>+15s</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.floatingTimerSkipBtn}
+                  onPress={() => { haptic(6); setTimerSeconds(0); setTimerActive(false); }}
+                >
+                  <Text style={styles.floatingTimerSkipText}>Skip</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+            <View style={styles.floatingTimerTrack}>
+              <View style={[styles.floatingTimerFill, { width: `${Math.round(timerProgressRatio * 100)}%` }]} />
+            </View>
+          </View>
+        </View>
+      ) : null}
+
       {!isWide && (
         <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, Platform.OS === 'web' ? 18 : 12) }]}>
           <TouchableOpacity style={styles.tabItem} onPress={() => setCurrentTab('today')}>
-            <Ionicons name={currentTab === 'today' ? 'today' : 'today-outline'} size={20} color={currentTab === 'today' ? THEME.accent : THEME.textMuted} />
-            <Text style={[styles.tabLabel, currentTab === 'today' && styles.tabLabelActive]}>Today</Text>
+            <Ionicons name={currentTab === 'today' ? 'barbell' : 'barbell-outline'} size={20} color={currentTab === 'today' ? THEME.accent : THEME.textMuted} />
+            <Text style={[styles.tabLabel, currentTab === 'today' && styles.tabLabelActive]}>Workout</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.tabItem} onPress={() => setCurrentTab('routines')}>
-            <Ionicons name={currentTab === 'routines' ? 'barbell' : 'barbell-outline'} size={20} color={currentTab === 'routines' ? THEME.accent : THEME.textMuted} />
+            <Ionicons name={currentTab === 'routines' ? 'layers' : 'layers-outline'} size={20} color={currentTab === 'routines' ? THEME.accent : THEME.textMuted} />
             <Text style={[styles.tabLabel, currentTab === 'routines' && styles.tabLabelActive]}>Routines</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.tabItem} onPress={() => { haptic(6); setCurrentTab('profile'); }} accessibilityLabel="Profile">
-            <CatMini size={22} equipped={cat.equipped} mood={katAutoMood} active={currentTab === 'profile'} />
-            <Text style={[styles.tabLabel, currentTab === 'profile' && styles.tabLabelActive]}>Profile</Text>
+            <View style={styles.tabKatWrap}>
+              <CatMini size={22} equipped={cat.equipped} mood={katAutoMood} active={currentTab === 'profile'} />
+              <View style={styles.tabLvBadge}>
+                <Text style={styles.tabLvBadgeText}>LV {profile.level}</Text>
+              </View>
+            </View>
+            <Text style={[styles.tabLabel, currentTab === 'profile' && styles.tabLabelActive]}>Kat</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.tabItem} onPress={() => setCurrentTab('schedule')}>
@@ -6240,7 +6613,7 @@ const buildStyles = () => StyleSheet.create({
     maxWidth: 720,
   },
   rootShellWide: {
-    maxWidth: 1220,
+    maxWidth: 1280,
   },
   statusBarFill: {
     width: '100%',
@@ -6385,8 +6758,8 @@ const buildStyles = () => StyleSheet.create({
     paddingBottom: 48,
   },
   desktopSummaryRail: {
-    width: 316,
-    maxWidth: 316,
+    width: 380,
+    maxWidth: 400,
     borderLeftWidth: 1,
     borderLeftColor: THEME.border,
     backgroundColor: THEME.background,
@@ -7841,7 +8214,7 @@ const buildStyles = () => StyleSheet.create({
   scrollContainer: {
     paddingHorizontal: 14,
     paddingTop: 14,
-    paddingBottom: 112,
+    paddingBottom: 156,
   },
   viewTitle: {
     color: THEME.text,
@@ -7890,7 +8263,12 @@ const buildStyles = () => StyleSheet.create({
     marginBottom: 8,
     borderWidth: 1,
     borderColor: THEME.border,
-    borderLeftWidth: 3,
+  },
+  routineColorDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 8,
   },
   clearImpromptuBtn: {
     marginTop: 10,
@@ -8217,8 +8595,7 @@ const buildStyles = () => StyleSheet.create({
   prevSetLine: {
     color: THEME.textMuted,
     fontSize: 11,
-    marginLeft: 46,
-    marginBottom: 8,
+    ...TABULAR_NUMS,
   },
   setAdjustBtn: {
     width: 32,
@@ -8374,14 +8751,14 @@ const buildStyles = () => StyleSheet.create({
     marginBottom: 8,
   },
   timerPresetBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
     backgroundColor: THEME.surfaceLight,
-    marginRight: 6,
-    marginBottom: 6,
+    marginRight: 5,
+    marginVertical: 2,
     borderWidth: 1,
     borderColor: THEME.border,
-    borderRadius: 12,
+    borderRadius: 8,
   },
   timerPresetBtnActive: {
     backgroundColor: THEME.accentMuted,
@@ -8652,13 +9029,104 @@ const buildStyles = () => StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-around',
     position: 'absolute',
-    backgroundColor: THEME.surface,
+    backgroundColor: Platform.OS === 'web' ? 'rgba(9,10,15,0.9)' : THEME.surface,
+    ...(Platform.OS === 'web' ? { backdropFilter: 'blur(16px)' } : {}),
     borderTopWidth: 1,
     borderTopColor: THEME.border,
     left: 0,
     right: 0,
     bottom: 0,
+    paddingTop: 9,
+  },
+  tabKatWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabLvBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -18,
+    backgroundColor: THEME.accent,
+    borderRadius: 999,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderWidth: 1,
+    borderColor: THEME.background,
+  },
+  tabLvBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 8,
+    fontWeight: '900',
+    ...TABULAR_NUMS,
+  },
+  floatingTimerDock: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    zIndex: 40,
+  },
+  floatingTimerPill: {
+    backgroundColor: THEME.surface,
+    borderWidth: 1,
+    borderColor: withAlpha(THEME.accent, 0.4),
+    borderRadius: 16,
+    paddingHorizontal: 14,
     paddingTop: 10,
+    paddingBottom: 9,
+    ...SHADOW_CARD,
+  },
+  floatingTimerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  floatingTimerClock: {
+    color: THEME.text,
+    fontFamily: FONT_DISPLAY,
+    fontSize: 18,
+    fontWeight: '800',
+    ...TABULAR_NUMS,
+  },
+  floatingTimerStepBtn: {
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    marginRight: 6,
+  },
+  floatingTimerStepText: {
+    color: THEME.text,
+    fontSize: 11,
+    fontWeight: '700',
+    ...TABULAR_NUMS,
+  },
+  floatingTimerSkipBtn: {
+    backgroundColor: withAlpha('#EF4444', 0.14),
+    borderWidth: 1,
+    borderColor: withAlpha('#EF4444', 0.35),
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  floatingTimerSkipText: {
+    color: '#F87171',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  floatingTimerTrack: {
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: THEME.surfaceLight,
+    overflow: 'hidden',
+  },
+  floatingTimerFill: {
+    height: '100%',
+    borderRadius: 2,
+    backgroundColor: THEME.accent,
   },
   tabItem: {
     alignItems: 'center',
@@ -8995,6 +9463,617 @@ const buildStyles = () => StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     marginTop: 3,
+  },
+  desktopTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 22,
+    paddingVertical: 11,
+    backgroundColor: THEME.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: THEME.border,
+  },
+  desktopTopLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  topSplitBadge: {
+    marginLeft: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  topSplitBadgeText: {
+    color: THEME.text,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  desktopTopTabs: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.background,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 11,
+    padding: 3,
+  },
+  desktopTopTabBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  desktopTopTabBtnActive: {
+    backgroundColor: THEME.accent,
+  },
+  desktopTopTabText: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    fontWeight: '700',
+    marginLeft: 6,
+  },
+  desktopTopTabTextActive: {
+    color: '#FFFFFF',
+  },
+  desktopTopRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  topLivePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: withAlpha(THEME.accent, 0.35),
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  topLiveClockText: {
+    color: THEME.text,
+    fontSize: 13,
+    fontWeight: '800',
+    ...TABULAR_NUMS,
+  },
+  topLiveWord: {
+    color: THEME.accent,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    marginLeft: 6,
+  },
+  topSwitchBtn: {
+    marginLeft: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  topSwitchBtnText: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  topKatSnackBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: THEME.accentMuted,
+    borderWidth: 1,
+    borderColor: withAlpha(THEME.accent, 0.35),
+  },
+  topKatSnackText: {
+    color: THEME.accent,
+    fontSize: 11,
+    fontWeight: '800',
+    marginLeft: 6,
+  },
+  mobileHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: THEME.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: THEME.border,
+  },
+  mobileHeaderKatGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minWidth: 92,
+  },
+  mobileAvatarRing: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1.5,
+    borderColor: THEME.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mobileHeaderKatName: {
+    color: THEME.text,
+    fontFamily: FONT_DISPLAY,
+    fontSize: 13,
+    fontWeight: '800',
+    maxWidth: 74,
+  },
+  mobileHeaderLvText: {
+    color: THEME.accent,
+    fontSize: 10,
+    fontWeight: '800',
+    ...TABULAR_NUMS,
+  },
+  mobileHeaderMultText: {
+    color: THEME.textMuted,
+    fontSize: 10,
+    fontWeight: '700',
+    ...TABULAR_NUMS,
+  },
+  mobileHeaderCenter: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 6,
+  },
+  mobileHeaderTitle: {
+    color: THEME.text,
+    fontFamily: FONT_DISPLAY,
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  mobileSessionBadge: {
+    marginTop: 2,
+    paddingHorizontal: 8,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+    backgroundColor: THEME.accentMuted,
+    borderWidth: 1,
+    borderColor: withAlpha(THEME.accent, 0.35),
+  },
+  mobileSessionBadgeText: {
+    color: THEME.accent,
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  mobileHeaderRight: {
+    minWidth: 86,
+    alignItems: 'flex-end',
+  },
+  mobileLiveTimerGroup: {
+    alignItems: 'flex-end',
+  },
+  mobileClockBox: {
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 9,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  mobileClockText: {
+    color: THEME.text,
+    fontSize: 13,
+    fontWeight: '800',
+    ...TABULAR_NUMS,
+  },
+  mobileLiveBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.accentMuted,
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    marginTop: -6,
+    borderWidth: 1,
+    borderColor: THEME.background,
+  },
+  mobileLiveDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: THEME.accent,
+    marginRight: 4,
+  },
+  mobileLiveText: {
+    color: THEME.accent,
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+  },
+  todayTopTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  mobileClearChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  mobileClearChipText: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  activeSessionCard: {
+    backgroundColor: THEME.surface,
+    padding: 15,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 16,
+  },
+  startSessionHeroBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: THEME.accent,
+    borderRadius: 14,
+    paddingVertical: 15,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: withAlpha('#FFFFFF', 0.14),
+  },
+  startSessionHeroText: {
+    color: '#FFFFFF',
+    fontFamily: FONT_DISPLAY,
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  exHeaderBlock: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+  },
+  exMuscleTagRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginTop: 6,
+  },
+  exMuscleTagPill: {
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    marginRight: 6,
+    marginBottom: 4,
+  },
+  exMuscleTagText: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  inlineRestWrap: {
+    marginTop: 12,
+    marginBottom: 6,
+    padding: 10,
+    borderRadius: 12,
+    backgroundColor: THEME.background,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  inlineRestTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+  },
+  inlineRestLabel: {
+    color: THEME.textMuted,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.9,
+    marginRight: 8,
+  },
+  inlineRestControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  inlineRestStepBtn: {
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    borderRadius: 7,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  inlineRestStepText: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: '700',
+    ...TABULAR_NUMS,
+  },
+  inlineRestClock: {
+    color: THEME.accent,
+    fontSize: 14,
+    fontWeight: '800',
+    marginHorizontal: 8,
+    ...TABULAR_NUMS,
+  },
+  inlineRestSkipBtn: {
+    marginLeft: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 7,
+    backgroundColor: withAlpha('#EF4444', 0.14),
+  },
+  inlineRestSkipText: {
+    color: '#F87171',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  inlineRestStartBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  inlineRestStartText: {
+    color: THEME.text,
+    fontSize: 11,
+    fontWeight: '700',
+    ...TABULAR_NUMS,
+  },
+  inlineRestTrack: {
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: THEME.surfaceLight,
+    overflow: 'hidden',
+    marginTop: 8,
+  },
+  inlineRestFill: {
+    height: '100%',
+    borderRadius: 2,
+    backgroundColor: THEME.accent,
+  },
+  desktopTableHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingTop: 10,
+    paddingBottom: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: THEME.border,
+    marginBottom: 6,
+  },
+  desktopSetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    marginBottom: 6,
+  },
+  mobileSetCard: {
+    backgroundColor: THEME.background,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 13,
+    padding: 8,
+    marginBottom: 8,
+  },
+  setRowCompleted: {
+    backgroundColor: withAlpha(THEME.success, 0.12),
+    borderColor: withAlpha(THEME.success, 0.28),
+  },
+  setNumBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  setNumBadgeWarmup: {
+    backgroundColor: withAlpha('#F59E0B', 0.12),
+    borderColor: withAlpha('#F59E0B', 0.4),
+  },
+  setNumBadgeDone: {
+    backgroundColor: withAlpha(THEME.success, 0.18),
+    borderColor: THEME.success,
+  },
+  setNumText: {
+    color: THEME.text,
+    fontSize: 13,
+    fontWeight: '800',
+    ...TABULAR_NUMS,
+  },
+  typePill: {
+    paddingVertical: 7,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    alignItems: 'center',
+  },
+  typePillWarmup: {
+    backgroundColor: withAlpha('#F59E0B', 0.14),
+    borderColor: withAlpha('#F59E0B', 0.4),
+  },
+  typePillText: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  typePillTextWarmup: {
+    color: '#F59E0B',
+  },
+  desktopPrevColText: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    fontWeight: '600',
+    ...TABULAR_NUMS,
+  },
+  mobileSetBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: THEME.accentMuted,
+    borderWidth: 1,
+    borderColor: withAlpha(THEME.accent, 0.35),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mobileSetBadgeWarmup: {
+    backgroundColor: withAlpha('#F59E0B', 0.14),
+    borderColor: withAlpha('#F59E0B', 0.45),
+  },
+  mobileSetBadgeDone: {
+    backgroundColor: withAlpha(THEME.success, 0.18),
+    borderColor: THEME.success,
+  },
+  mobileSetBadgeText: {
+    color: THEME.accent,
+    fontSize: 14,
+    fontWeight: '800',
+    ...TABULAR_NUMS,
+  },
+  doneCircleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  doneCircleBtnActive: {
+    backgroundColor: THEME.success,
+    borderColor: THEME.success,
+  },
+  prTinyBadge: {
+    marginTop: 2,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 4,
+    backgroundColor: THEME.accent,
+  },
+  mobileSetSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 5,
+    paddingLeft: 48,
+    paddingRight: 2,
+  },
+  warmupSubTag: {
+    color: THEME.warning,
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  addSetFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+    marginBottom: 12,
+  },
+  dashedAddSetBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 11,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: THEME.borderStrong,
+    backgroundColor: THEME.background,
+  },
+  dashedAddSetText: {
+    color: THEME.textMuted,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  removeLastSetBtn: {
+    width: 42,
+    height: 42,
+    marginLeft: 8,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    backgroundColor: THEME.surfaceLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pagerIndexPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 7,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  pagerFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: THEME.border,
+  },
+  pagerFooterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 9,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  pagerFooterBtnText: {
+    color: THEME.text,
+    fontSize: 12,
+    fontWeight: '700',
+    marginLeft: 6,
+  },
+  pagerFooterNextBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    maxWidth: '62%',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 9,
+    backgroundColor: THEME.accentMuted,
+    borderWidth: 1,
+    borderColor: withAlpha(THEME.accent, 0.35),
+  },
+  pagerFooterNextText: {
+    color: THEME.accent,
+    fontSize: 12,
+    fontWeight: '800',
+    marginRight: 6,
   },
 });
 

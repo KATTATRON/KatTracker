@@ -527,32 +527,47 @@ export function StreakBadge({ profile, onPress }) {
 
 const statusLabel = { Ready: 'Ready to train', Recovering: 'Recovering', Fatigued: 'Fatigued' };
 
-// ---- Anatomical muscle map (SVG). The left half is drawn and mirrored for the right. ----
-const SILHOUETTE = 'M100 56 L91 56 C80 58 70 60 62 66 C52 70 44 76 42 88 C40 104 38 122 36 140 C34 160 32 184 30 204 C30 212 36 216 42 214 C48 212 50 206 50 198 C52 176 54 156 58 138 C60 128 62 116 64 104 C66 118 68 140 70 160 C72 176 72 188 70 200 C68 232 66 262 70 290 C72 312 70 332 72 348 C70 360 66 364 66 368 L90 368 C92 360 92 352 92 344 C94 322 94 300 96 280 C98 250 98 220 100 196 Z';
-const DELT = 'M62 66 C52 70 44 76 42 88 C42 98 46 106 52 108 C58 104 62 94 64 82 C64 76 64 70 62 66 Z';
-const ARM = 'M46 106 C42 118 40 132 40 142 C46 146 52 146 56 142 C58 130 60 116 62 106 C56 108 50 108 46 104 Z';
-const FOREARM = 'M40 146 C38 166 36 186 34 204 C36 212 42 212 46 208 C48 190 52 168 56 146 C52 148 44 148 40 146 Z';
-const CALF = 'M72 290 C70 312 72 332 74 346 L90 346 C92 330 94 310 96 288 C90 292 78 294 72 290 Z';
+// ---- Anatomical muscle map (SVG). Sculpted athletic half-silhouette mirrored around x=100 ----
+const HEAD_OUTLINE = 'M100 10 C110 10 116 17 115 27 C115 35 110 43 105 46 L100 48 L95 46 C90 43 85 35 85 27 C84 17 90 10 100 10 Z';
+const NECK_TORSO_SIL = 'M100 46 L91 48 L86 55 C78 58 69 62 59 66 C48 70 40 78 38 92 C35 110 31 132 27 154 C24 174 21 194 20 208 C19 216 22 225 27 227 C31 228 34 222 34 214 C37 194 42 172 47 150 C50 136 53 120 56 108 C57 122 60 142 63 160 C66 172 67 182 65 194 C61 214 58 242 60 272 C62 288 64 298 64 304 C60 322 60 342 64 362 C66 374 67 382 64 390 C61 395 62 400 72 400 L84 400 C88 400 88 394 86 386 C85 372 86 354 88 334 C89 320 89 306 89 294 C91 272 93 248 96 226 C97 218 98 214 100 214 Z';
+
+const FRONT_SUB_TO_CAT = {
+  'Upper Chest': 'Chest', 'Middle Chest': 'Chest',
+  'Front Delt': 'Shoulders', 'Side Delt': 'Shoulders', 'Rear Delt': 'Shoulders',
+  'Lats': 'Back', 'Traps': 'Back', 'Rhomboids': 'Back',
+  'Quads': 'Legs', 'Glutes': 'Legs', 'Adductors': 'Legs', 'Hamstrings': 'Legs', 'Calves': 'Legs',
+};
+
 const MAP = {
   front: [
-    { cat: 'Shoulders', d: DELT },
-    { cat: 'Chest', d: 'M98 74 L66 72 C62 82 62 94 68 102 C78 108 92 108 98 102 Z' },
-    { cat: 'Core', d: 'M98 112 L78 112 C76 130 76 152 78 170 C84 176 92 178 98 180 Z', abs: true },
-    { cat: 'Biceps', d: ARM },
-    { cat: 'Forearms', d: FOREARM },
-    { cat: 'Legs', d: 'M98 198 L72 196 C70 224 68 254 72 284 C80 290 92 288 96 282 C98 254 98 226 98 198 Z' },
-    { cat: 'Legs', d: CALF }
+    { cat: 'Back', sub: 'Traps', d: 'M91 49 C86 55 78 59 69 63 C75 66 84 67 91 61 Z', cuts: [] },
+    { cat: 'Shoulders', sub: 'Front Delt', d: 'M68 64 C57 67 49 74 47 86 C49 95 55 101 60 99 C63 88 66 76 68 64 Z', cuts: ['M53 76 L62 84', 'M50 86 L60 92'] },
+    { cat: 'Shoulders', sub: 'Side Delt', d: 'M49 71 C43 76 39 86 39 98 C41 104 45 105 48 100 C48 90 48 80 49 71 Z', cuts: [] },
+    { cat: 'Chest', sub: 'Upper Chest', d: 'M98 68 L70 66 C66 72 64 78 63 83 L98 84 Z', cuts: ['M70 74 L95 76'] },
+    { cat: 'Chest', sub: 'Middle Chest', d: 'M98 86 L63 85 C61 96 63 105 70 109 C80 113 92 112 98 107 Z', cuts: ['M67 95 L95 97', 'M71 103 L94 104'] },
+    { cat: 'Biceps', sub: 'Biceps', d: 'M45 104 C40 116 39 130 41 142 C45 145 50 144 54 138 C56 125 56 113 54 104 C50 106 48 106 45 104 Z', cuts: ['M48 112 C47 122 47 132 48 139'] },
+    { cat: 'Forearms', sub: 'Forearms', d: 'M38 146 C33 164 28 184 26 202 C29 206 34 205 37 198 C41 182 46 164 50 146 C46 148 41 148 38 146 Z', cuts: ['M42 156 L32 192'] },
+    { cat: 'Core', sub: 'Core', d: 'M98 114 L84 115 C82 134 82 156 84 178 C88 186 94 190 98 190 Z', cuts: ['M84 131 L98 132', 'M84 147 L98 148', 'M85 164 L98 165'] },
+    { cat: 'Core', sub: 'Core', d: 'M81 117 L66 117 C64 136 67 158 72 175 L81 179 C79 158 79 137 81 117 Z', cuts: ['M68 130 L78 135', 'M69 144 L78 149', 'M70 158 L79 163'] },
+    { cat: 'Legs', sub: 'Quads', d: 'M88 202 L72 200 C69 226 70 256 74 282 C80 288 87 286 90 278 C91 254 90 226 88 202 Z', cuts: ['M80 212 L81 274'] },
+    { cat: 'Legs', sub: 'Quads', d: 'M70 202 C64 218 61 244 63 274 C65 282 68 286 72 284 C69 256 68 228 70 202 Z', cuts: ['M66 226 L67 268'] },
+    { cat: 'Legs', sub: 'Adductors', d: 'M98 204 L90 203 C91 226 91 248 89 266 C93 262 96 244 98 220 Z', cuts: [] },
+    { cat: 'Legs', sub: 'Calves', d: 'M68 308 C63 324 63 344 67 362 L75 362 C74 344 74 324 72 308 Z', cuts: [] },
+    { cat: 'Legs', sub: 'Calves', d: 'M85 308 C88 322 88 338 84 354 L79 354 C80 336 81 320 82 308 Z', cuts: [] }
   ],
   back: [
-    { cat: 'Back', d: 'M98 58 L90 58 C80 60 72 64 66 70 C72 80 86 88 98 92 Z' },
-    { cat: 'Shoulders', d: DELT },
-    { cat: 'Back', d: 'M98 94 L68 80 C62 96 64 116 70 134 C80 146 92 150 98 150 Z' },
-    { cat: 'Lower Back', d: 'M98 152 L74 140 C72 152 74 164 78 172 C86 176 92 178 98 180 Z' },
-    { cat: 'Triceps', d: ARM },
-    { cat: 'Forearms', d: FOREARM },
-    { cat: 'Legs', d: 'M98 182 L72 176 C68 188 70 202 80 210 C90 214 98 210 98 208 Z' },
-    { cat: 'Legs', d: 'M98 212 L74 208 C70 232 70 258 74 284 C82 290 92 288 96 282 C98 256 98 232 98 212 Z' },
-    { cat: 'Legs', d: CALF }
+    { cat: 'Back', sub: 'Traps', d: 'M98 46 L91 48 C83 56 74 61 67 65 C74 75 84 86 98 94 Z', cuts: ['M80 65 L95 76', 'M76 72 L94 84'] },
+    { cat: 'Shoulders', sub: 'Rear Delt', d: 'M65 66 C56 69 49 76 47 87 C51 94 58 96 63 92 C66 83 66 74 65 66 Z', cuts: ['M53 79 L62 84'] },
+    { cat: 'Shoulders', sub: 'Side Delt', d: 'M48 72 C42 78 39 87 39 97 C41 102 45 103 47 98 C47 88 47 79 48 72 Z', cuts: [] },
+    { cat: 'Back', sub: 'Rhomboids', d: 'M98 90 L73 77 C70 89 72 101 78 111 C86 117 94 119 98 119 Z', cuts: ['M76 92 L95 100'] },
+    { cat: 'Back', sub: 'Lats', d: 'M71 78 C62 86 58 100 60 116 C63 132 69 144 77 152 C84 144 90 132 94 120 L77 112 C71 102 70 88 71 78 Z', cuts: ['M63 108 L80 124', 'M65 124 L79 138'] },
+    { cat: 'Lower Back', sub: 'Lower Back', d: 'M98 122 L80 120 C76 138 75 156 78 172 C85 178 93 180 98 180 Z', cuts: ['M88 128 L88 172'] },
+    { cat: 'Triceps', sub: 'Triceps', d: 'M44 103 C40 116 39 130 41 142 C46 146 52 144 55 138 C56 125 56 112 53 102 C50 105 47 105 44 103 Z', cuts: ['M48 109 C46 120 46 130 49 138'] },
+    { cat: 'Forearms', sub: 'Forearms', d: 'M38 146 C33 164 28 184 26 202 C29 206 34 205 37 198 C41 182 46 164 50 146 C46 148 41 148 38 146 Z', cuts: ['M42 156 L32 192'] },
+    { cat: 'Legs', sub: 'Glutes', d: 'M98 184 L72 180 C64 192 64 208 72 218 C82 224 93 220 98 214 Z', cuts: ['M72 200 C80 205 90 204 96 198'] },
+    { cat: 'Legs', sub: 'Hamstrings', d: 'M94 222 L70 220 C65 244 65 270 70 292 C78 296 87 294 91 286 C94 266 95 244 94 222 Z', cuts: ['M81 228 L80 282'] },
+    { cat: 'Legs', sub: 'Calves', d: 'M68 308 C62 322 62 340 68 356 L77 354 C76 336 76 320 74 308 Z', cuts: [] },
+    { cat: 'Legs', sub: 'Calves', d: 'M86 308 C89 322 88 340 81 356 L78 354 C79 336 79 320 80 308 Z', cuts: [] }
   ]
 };
 
@@ -575,23 +590,23 @@ export function MuscleMap({ recovery }) {
   const renderHalf = (mirror) => (
     <G transform={mirror ? 'translate(200,0) scale(-1,1)' : undefined} key={mirror ? 'r' : 'l'}>
       {parts.map((p, i) => {
-        const color = by[p.cat] ? parseHex(by[p.cat].color) : '#3A465C';
+        const color = by[p.cat] ? parseHex(by[p.cat].color) : '#283042';
         const active = picked === p.cat;
         const dim = picked && !active;
         return (
-          <G key={i} opacity={dim ? 0.38 : 1}>
+          <G key={i} opacity={dim ? 0.36 : 1}>
             <Path
               d={p.d}
               fill={color}
               fillOpacity={0.92}
-              stroke={active ? '#FFFFFF' : '#0A0D12'}
-              strokeWidth={active ? 2 : 1.2}
+              stroke={active ? '#FFFFFF' : '#0B0E14'}
+              strokeWidth={active ? 1.8 : 1.1}
               strokeLinejoin="round"
               onPress={() => setPicked(active ? null : p.cat)}
             />
-            {p.abs ? [126, 142, 158].map((y) => (
-              <Line key={y} x1="82" y1={y} x2="98" y2={y} stroke="#0A0D12" strokeOpacity="0.5" strokeWidth="1.4" />
-            )) : null}
+            {(p.cuts || []).map((cut, ci) => (
+              <Path key={ci} d={cut} fill="none" stroke="#0B0E14" strokeOpacity="0.45" strokeWidth="1.1" strokeLinecap="round" />
+            ))}
           </G>
         );
       })}
@@ -619,20 +634,20 @@ export function MuscleMap({ recovery }) {
       </View>
 
       <View style={s.mapStage}>
-        <Svg width={190} height={362} viewBox="20 0 160 376">
+        <Svg width={196} height={382} viewBox="10 0 180 410">
           <Defs>
             <LinearGradient id="bodyg" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#2E3A52" />
-              <Stop offset="1" stopColor="#1A2232" />
+              <Stop offset="0" stopColor="#232B3D" />
+              <Stop offset="1" stopColor="#141925" />
             </LinearGradient>
           </Defs>
-          <Ellipse cx="100" cy="26" rx="17" ry="21" fill="url(#bodyg)" stroke="#3B4A66" strokeWidth="1.5" />
-          <Path d="M92 44 L92 58 L108 58 L108 44 Z" fill="url(#bodyg)" />
+          <Path d={HEAD_OUTLINE} fill="url(#bodyg)" stroke="#313C54" strokeWidth="1.4" strokeLinejoin="round" />
           {[false, true].map((m) => (
             <G key={`sil${m}`} transform={m ? 'translate(200,0) scale(-1,1)' : undefined}>
-              <Path d={SILHOUETTE} fill="url(#bodyg)" stroke="#3B4A66" strokeWidth="1.5" strokeLinejoin="round" />
+              <Path d={NECK_TORSO_SIL} fill="url(#bodyg)" stroke="#313C54" strokeWidth="1.4" strokeLinejoin="round" />
             </G>
           ))}
+          <Line x1="100" y1="54" x2="100" y2="210" stroke="#0B0E14" strokeOpacity="0.45" strokeWidth="1.2" />
           {renderHalf(false)}
           {renderHalf(true)}
         </Svg>
@@ -692,47 +707,87 @@ export function MuscleMap({ recovery }) {
 
 const RECOVERY_ORDER = ['Chest', 'Back', 'Lower Back', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Legs', 'Core'];
 
-export function ExerciseMuscleMap({ muscles = [], labels = [] }) {
-  const activeSet = new Set(muscles || []);
+export function ExerciseMuscleMap({ muscles = [], labels = [], compact = false, sidebar = false, accentColor = '#10B981' }) {
+  const activeParents = new Set((muscles || []).map((m) => String(m).toLowerCase()));
+  const activeSubs = new Set((labels || []).map((l) => String(l).toLowerCase()));
+  const specificCats = new Set();
+  (labels || []).forEach((l) => {
+    if (FRONT_SUB_TO_CAT[l]) specificCats.add(FRONT_SUB_TO_CAT[l].toLowerCase());
+  });
+  const isPartActive = (part) => {
+    const subKey = (part.sub || '').toLowerCase();
+    const catKey = (part.cat || '').toLowerCase();
+    if (subKey && activeSubs.has(subKey)) return true;
+    if (specificCats.has(catKey)) return false;
+    return activeParents.has(catKey) || activeSubs.has(catKey);
+  };
+
   const chips = (labels && labels.length ? labels : muscles) || [];
+  const svgW = compact ? 66 : sidebar ? 114 : 118;
+  const svgH = compact ? 136 : sidebar ? 236 : 244;
+
   const renderSide = (sideKey) => {
     const parts = sideKey === 'front' ? MAP.front : MAP.back;
     const renderHalf = (mirror) => (
       <G transform={mirror ? 'translate(200,0) scale(-1,1)' : undefined} key={mirror ? 'r' : 'l'}>
         {parts.map((part, i) => {
-          const hit = activeSet.has(part.cat);
+          const hit = isPartActive(part);
           return (
             <G key={i}>
+              {hit ? (
+                <Path
+                  d={part.d}
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth="5"
+                  strokeOpacity="0.26"
+                  strokeLinejoin="round"
+                />
+              ) : null}
               <Path
                 d={part.d}
-                fill={hit ? '#22C55E' : '#3A465C'}
-                fillOpacity={hit ? 0.95 : 0.48}
-                stroke={hit ? '#86EFAC' : '#0A0D12'}
-                strokeWidth={hit ? 1.4 : 1}
+                fill={hit ? accentColor : '#2B3242'}
+                fillOpacity={hit ? 0.96 : 0.85}
+                stroke={hit ? '#6EE7B7' : '#11151F'}
+                strokeWidth={hit ? 1.2 : 0.95}
                 strokeLinejoin="round"
               />
-              {part.abs ? [126, 142, 158].map((y) => (
-                <Line key={y} x1="82" y1={y} x2="98" y2={y} stroke="#0A0D12" strokeOpacity="0.45" strokeWidth="1.2" />
-              )) : null}
+              {(part.cuts || []).map((cut, ci) => (
+                <Path
+                  key={ci}
+                  d={cut}
+                  fill="none"
+                  stroke={hit ? '#065F46' : '#11151F'}
+                  strokeOpacity={hit ? 0.55 : 0.5}
+                  strokeWidth="1.05"
+                  strokeLinecap="round"
+                />
+              ))}
             </G>
           );
         })}
       </G>
     );
     return (
-      <View key={sideKey} style={{ alignItems: 'center', marginHorizontal: 6 }}>
-        <Svg width={98} height={186} viewBox="20 0 160 376">
-          <Ellipse cx="100" cy="26" rx="17" ry="21" fill="#1F293B" stroke="#334155" strokeWidth="1.5" />
-          <Path d="M92 44 L92 58 L108 58 L108 44 Z" fill="#1F293B" />
+      <View key={sideKey} style={{ alignItems: 'center', marginHorizontal: compact ? 6 : 10 }}>
+        <Svg width={svgW} height={svgH} viewBox="10 0 180 410">
+          <Defs>
+            <LinearGradient id={`exsil_${sideKey}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#1D222E" />
+              <Stop offset="1" stopColor="#141821" />
+            </LinearGradient>
+          </Defs>
+          <Path d={HEAD_OUTLINE} fill={`url(#exsil_${sideKey})`} stroke="#2B3242" strokeWidth="1.4" strokeLinejoin="round" />
           {[false, true].map((m) => (
             <G key={`sil${m}`} transform={m ? 'translate(200,0) scale(-1,1)' : undefined}>
-              <Path d={SILHOUETTE} fill="#1A2232" stroke="#334155" strokeWidth="1.5" strokeLinejoin="round" />
+              <Path d={NECK_TORSO_SIL} fill={`url(#exsil_${sideKey})`} stroke="#2B3242" strokeWidth="1.4" strokeLinejoin="round" />
             </G>
           ))}
+          <Line x1="100" y1="54" x2="100" y2="210" stroke="#11151F" strokeOpacity="0.45" strokeWidth="1.1" />
           {renderHalf(false)}
           {renderHalf(true)}
         </Svg>
-        <Text style={{ color: THEME.textMuted, fontSize: 9, fontWeight: '800', letterSpacing: 1, marginTop: 2 }}>
+        <Text style={{ color: THEME.textMuted, fontSize: compact ? 8.5 : 9.5, fontWeight: '800', letterSpacing: 1.1, marginTop: 4 }}>
           {sideKey.toUpperCase()}
         </Text>
       </View>
@@ -740,20 +795,86 @@ export function ExerciseMuscleMap({ muscles = [], labels = [] }) {
   };
 
   return (
-    <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: THEME.border, alignItems: 'center' }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', backgroundColor: THEME.background, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: THEME.border }}>
+    <View style={!compact && !sidebar ? { marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: THEME.border, alignItems: 'center' } : { alignItems: 'center' }}>
+      <View style={{
+        flexDirection: 'row',
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: '#0E1118',
+        borderRadius: compact ? 12 : 14,
+        paddingVertical: compact ? 10 : 12,
+        paddingHorizontal: compact ? 8 : 12,
+        borderWidth: 1,
+        borderColor: 'rgba(255,255,255,0.06)',
+        width: sidebar ? '100%' : undefined
+      }}>
         {renderSide('front')}
         {renderSide('back')}
       </View>
       {chips.length > 0 ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginTop: 8 }}>
-          {chips.map((m) => (
-            <View key={m} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(34,197,94,0.12)', borderWidth: 1, borderColor: 'rgba(34,197,94,0.4)', borderRadius: 999, paddingVertical: 3, paddingHorizontal: 9, margin: 3 }}>
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#22C55E', marginRight: 5 }} />
-              <Text style={{ color: '#4ADE80', fontSize: 10, fontWeight: '800' }}>{m}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginTop: compact ? 6 : 10 }}>
+          {chips.slice(0, compact ? 2 : 6).map((m) => (
+            <View key={m} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.32)', borderRadius: 999, paddingVertical: compact ? 2 : 3.5, paddingHorizontal: compact ? 7 : 10, margin: 2.5 }}>
+              <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: accentColor, marginRight: 5 }} />
+              <Text style={{ color: '#34D399', fontSize: compact ? 9.5 : 10.5, fontWeight: '800' }} numberOfLines={1}>{m}</Text>
             </View>
           ))}
         </View>
+      ) : null}
+    </View>
+  );
+}
+
+export function KatSidebarCard({ profile, cat, autoMood = 'happy', onFeedKat, onOpenProfile }) {
+  const [feedMsg, setFeedMsg] = useState('');
+  const [feedOk, setFeedOk] = useState(true);
+  if (!profile) return null;
+  const catData = cat || defaultCat();
+  const pct = Math.min(100, (profile.xpInto / Math.max(1, profile.xpSpan)) * 100);
+  const triggerFeed = () => {
+    if (!onFeedKat) return;
+    const res = onFeedKat();
+    if (res?.msg) setFeedMsg(res.msg);
+    setFeedOk(!!res?.ok);
+  };
+  return (
+    <View style={{ backgroundColor: THEME.surface, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: THEME.border, marginBottom: 14 }}>
+      <View style={s.between}>
+        <TouchableOpacity onPress={onOpenProfile} activeOpacity={0.8} style={[s.row, { flex: 1, marginRight: 8 }]}>
+          <CatView size={52} equipped={catData.equipped} mood={autoMood} radius={14} onPress={onOpenProfile} />
+          <View style={{ marginLeft: 12, flex: 1 }}>
+            <Text style={{ color: THEME.text, fontFamily: FONT_DISPLAY, fontSize: 16, fontWeight: '800', letterSpacing: -0.3 }} numberOfLines={1}>
+              {catData.name || 'Ur Kat'}
+            </Text>
+            <Text style={{ color: THEME.textMuted, fontSize: 11, fontWeight: '600', marginTop: 2 }} numberOfLines={1}>
+              Lv. {profile.level} · {profile.title}
+            </Text>
+          </View>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={triggerFeed}
+          activeOpacity={0.85}
+          style={{ backgroundColor: THEME.accent, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center' }}
+        >
+          <Ionicons name="fish" size={14} color="#FFF" />
+          <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '800', marginLeft: 5 }}>Feed Snack</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={{ marginTop: 12 }}>
+        <View style={s.between}>
+          <Text style={{ color: THEME.textMuted, fontSize: 10, fontWeight: '700', letterSpacing: 0.6 }}>LEVEL PROGRESS</Text>
+          <Text style={{ color: THEME.textMuted, fontSize: 11, fontWeight: '700', ...TABULAR_NUMS }}>{profile.xpInto} / {profile.xpSpan} XP</Text>
+        </View>
+        <View style={[s.xpTrack, { height: 6, marginTop: 6, backgroundColor: THEME.surfaceLight }]}>
+          <View style={[s.xpFill, { width: `${pct}%`, backgroundColor: THEME.accent }]} />
+        </View>
+      </View>
+
+      {feedMsg ? (
+        <Text style={{ color: feedOk ? THEME.success : THEME.accentAlt, fontSize: 11, fontWeight: '700', marginTop: 10 }}>
+          {feedMsg}
+        </Text>
       ) : null}
     </View>
   );
