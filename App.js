@@ -443,13 +443,13 @@ const STORAGE_KEYS = {
 const IMPORT_POPUP_VERSION = '2026-12-20-importer-ranks-v2';
 
 const CURRENT_UPDATE = {
-  id: '2026-12-20-ranks-and-importer-v2',
-  badge: 'RANKS & IMPORT V2',
-  title: "Calibrated Ranks & Smarter Import",
+  id: '2026-12-20-leg-unilateral-ranks-v3',
+  badge: 'RANKS TUNED V3',
+  title: "Re-Balanced Leg & Unilateral Ranks",
   items: [
-    { icon: 'barbell-outline', text: 'Calibrated single-arm / single-leg (single, einarmig, einbeinig) & Side Delt rank thresholds' },
-    { icon: 'layers-outline', text: 'Expanded exercise library by 50+ lifts with smarter Hevy/Liftoff & EU date/decimal matching' },
-    { icon: 'notifications-outline', text: 'Added a startup summary popup for users with imported workout history' }
+    { icon: 'barbell-outline', text: 'Lowered leg standards across Squats, Leg Press, Hack/Pendulum, Extensions, Curls & Calves to match real gym loads' },
+    { icon: 'fitness-outline', text: 'Expanded unilateral 0.5x scaling for single, einarmig, einbeinig, einseitig, pro Bein/Arm & custom lifts' },
+    { icon: 'layers-outline', text: 'Includes expanded 50+ lift library, EU Hevy/Liftoff import matching, and imported history startup popup' }
   ]
 };
 
