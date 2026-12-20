@@ -20,6 +20,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME, withAlpha, applyTheme, FONT_DISPLAY, FONT_BODY, FONT_MONO, TABULAR_NUMS } from './theme';
 import { computeProfile, rebuildProfileStyles, LevelPill, StreakBadge, MuscleMap, ExerciseMuscleMap, KatSidebarCard, ProfileView, WorkoutCompleteModal, buildSessionSummary, streakMultiplier } from './Profile';
+import { StrengthRanksCard, StrengthRanksModal, rebuildStrengthRankStyles } from './StrengthRanks';
 import { defaultCat, sanitizeCat, coinsForLevel, getAutoKatMood, CatMini } from './Cat';
 import { MONSTER_PACK_COST, cardSellPrice, defaultMonsterState, sanitizeMonsterState, MonsterPackModal } from './Monster';
 
@@ -373,14 +374,14 @@ const STORAGE_KEYS = {
 };
 
 const CURRENT_UPDATE = {
-  id: '2026-12-17-obsidian-ui-overhaul',
-  badge: 'UI OVERHAUL',
-  title: "Obsidian & Amber Workout UI",
+  id: '2026-12-20-strength-ranks-liftoff',
+  badge: 'STRENGTH RANKS',
+  title: "Liftoff-Style Strength Ranks",
   items: [
-    { icon: 'sparkles-outline', text: 'Refined deep obsidian (#090A0F) surfaces, tabular numerals, and warm orange accents' },
-    { icon: 'timer-outline', text: 'Auto-starting rest timer with inline desktop bar and floating mobile pill (-15s / +15s / Skip)' },
-    { icon: 'desktop-outline', text: 'Unified top navbar, 12-column desktop desk, Kat companion card & live Target Muscles' },
-    { icon: 'body-outline', text: 'Detailed anatomical Front & Back muscle map highlighting target muscles in green' }
+    { icon: 'shield-checkmark-outline', text: 'Moved Strength Ranks to the Stats tab with a Top 3 preview card and metallic tier shields' },
+    { icon: 'list-outline', text: 'Added a "See All" modal ranking every weighted exercise from highest tier & progress to lowest' },
+    { icon: 'barbell-outline', text: 'Calibrated exercise-specific kg thresholds (Bronze → Mythic) with smart fallbacks for custom lifts' },
+    { icon: 'trending-up-outline', text: 'Added exact "X kg to [Next Rank]" progress bars and tap-to-expand tier target ladders' }
   ]
 };
 
@@ -1610,6 +1611,7 @@ export default function App() {
   const [photoPicking, setPhotoPicking] = useState(false);
   const [prBanner, setPrBanner] = useState(null);
   const [profileVisible, setProfileVisible] = useState(false);
+  const [strengthRanksModalVisible, setStrengthRanksModalVisible] = useState(false);
   const [restConfirmVisible, setRestConfirmVisible] = useState(false);
   const [updateLogVisible, setUpdateLogVisible] = useState(false);
   const [cat, setCat] = useState(defaultCat());
@@ -1687,6 +1689,7 @@ export default function App() {
     if (!applyTheme(key)) return;
     Object.assign(styles, buildStyles());
     rebuildProfileStyles();
+    rebuildStrengthRankStyles();
     setThemeVersion((v) => v + 1);
   };
   const handlePR = (name, set) => {
@@ -1994,9 +1997,12 @@ export default function App() {
       sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight,
       catNamed: !!cat.name, catItems: cat.owned.length,
       monsterCollection: monsterState?.collection,
-      monsterHoloCollection: monsterState?.holoCollection
+      monsterHoloCollection: monsterState?.holoCollection,
+      prs,
+      customExerciseMuscles,
+      resolveExerciseCategory
     }),
-    [history, sleepLog, weightLog, proteinLog, latestBodyWeight, cat, monsterState]
+    [history, sleepLog, weightLog, proteinLog, latestBodyWeight, cat, monsterState, prs, customExerciseMuscles]
   );
 
   const handleCatChange = (next) => {
@@ -2649,7 +2655,7 @@ export default function App() {
 
     if (!isEditingSavedWorkout) {
       const before = profile;
-      const after = computeProfile(updatedHistory, { sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight, catNamed: !!cat.name, catItems: cat.owned.length, monsterCollection: monsterState?.collection, monsterHoloCollection: monsterState?.holoCollection });
+      const after = computeProfile(updatedHistory, { sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight, catNamed: !!cat.name, catItems: cat.owned.length, monsterCollection: monsterState?.collection, monsterHoloCollection: monsterState?.holoCollection, prs, customExerciseMuscles, resolveExerciseCategory });
       let coinsGained = 0;
       for (let lv = before.level + 1; lv <= after.level; lv += 1) coinsGained += coinsForLevel(lv);
       const nextBest = { ...(prCoinBank?.best || { bench: 0, squat: 0, deadlift: 0 }) };
@@ -4074,6 +4080,11 @@ export default function App() {
 
             {todayPane === 'stats' ? (
               <>
+                <StrengthRanksCard
+                  rankedExercises={profile.ranks || []}
+                  onSeeAll={() => setStrengthRanksModalVisible(true)}
+                />
+
                 <View style={styles.motivationCard}>
                   <View style={styles.rowBetween}>
                     <Text style={styles.motivationTitle}>Weekly Goal</Text>
@@ -6234,6 +6245,12 @@ export default function App() {
           </View>
         </View>
       </Modal>
+
+      <StrengthRanksModal
+        visible={strengthRanksModalVisible}
+        onClose={() => setStrengthRanksModalVisible(false)}
+        rankedExercises={profile.ranks || []}
+      />
 
       <Modal visible={updateLogVisible} animationType="fade" transparent onRequestClose={dismissUpdateLog}>
         <View style={styles.modalOverlay}>

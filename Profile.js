@@ -13,6 +13,8 @@ import {
 import {
   MonsterBinderModal, MONSTER_CARDS, NON_SECRET_CARDS, MAIN_COLLECTION_CARDS, ART_RARE_CARDS, MONSTER_PACK_COST, defaultMonsterState
 } from './Monster';
+import { RANK_TIERS, computeExerciseRanks } from './StrengthRanks';
+export { RANK_TIERS };
 
 // ---------- small helpers ----------
 const sessionsOf = (history, dateStr) => {
@@ -59,26 +61,7 @@ export const titleForLevel = (level) => {
   return t;
 };
 
-// ---------- strength ranks ----------
-export const RANK_TIERS = [
-  { name: 'Bronze', color: '#CD7F32' },
-  { name: 'Silver', color: '#C0C7D1' },
-  { name: 'Gold', color: '#FACC15' },
-  { name: 'Platinum', color: '#5EEAD4' },
-  { name: 'Diamond', color: '#60A5FA' },
-  { name: 'Mythic', color: '#F472B6' }
-];
-// e1RM / bodyweight needed for each tier
-export const LIFTS = [
-  { id: 'bench', label: 'Bench Press', icon: 'barbell', std: [0.5, 0.75, 1.0, 1.25, 1.5, 2.0],
-    match: (n) => /bench press/.test(n) && !/incline|decline|dumbbell|machine|close|smith/.test(n) },
-  { id: 'squat', label: 'Squat', icon: 'body', std: [0.75, 1.25, 1.5, 2.0, 2.5, 3.0],
-    match: (n) => /\bsquat/.test(n) && !/split|bulgarian|hack|front|goblet|overhead|machine/.test(n) },
-  { id: 'deadlift', label: 'Deadlift', icon: 'download', std: [1.0, 1.5, 2.0, 2.5, 3.0, 3.5],
-    match: (n) => /deadlift/.test(n) && !/romanian|stiff|rdl|trap|single/.test(n) },
-  { id: 'ohp', label: 'Overhead Press', icon: 'arrow-up-circle', std: [0.35, 0.55, 0.75, 0.95, 1.15, 1.4],
-    match: (n) => (/overhead press|military press/.test(n) || /^shoulder press$/.test(n)) && !/tricep|dumbbell/.test(n) }
-];
+// Strength ranks now live in StrengthRanks.js (computed per-exercise in computeProfile)
 
 // ---------- streak XP multiplier ----------
 // Gym-day streak (consecutive days with a logged workout) boosts the XP of workouts done on those days.
@@ -111,7 +94,6 @@ export const ACH_TIERS = {
 export function computeProfile(history, extras = {}) {
   const dates = Object.keys(history || {}).sort();
   const records = {}; // exercise -> { maxWeight, e1rm }
-  const liftBest = {}; // lift id -> best e1rm
   let sessions = 0; let sets = 0; let reps = 0; let volume = 0; let prs = 0;
   let earlyBird = false; let nightOwl = false; let longestMinutes = 0; let weekendSessions = 0;
   const exerciseNames = new Set();
@@ -160,7 +142,6 @@ export function computeProfile(history, extras = {}) {
           if (prior && w > 0 && r > 0 && (w > prior.maxWeight || e > prior.e1rm + 0.01)) beat = true;
           const cur = sessionRecs[key] || { maxWeight: 0, e1rm: 0 };
           sessionRecs[key] = { maxWeight: Math.max(cur.maxWeight, w), e1rm: Math.max(cur.e1rm, e) };
-          LIFTS.forEach((l) => { if (l.match(key)) liftBest[l.id] = Math.max(liftBest[l.id] || 0, e); });
         });
         if (beat) { prs += 1; dayBaseXp += 100; }
       });
@@ -219,20 +200,12 @@ export function computeProfile(history, extras = {}) {
   const next = xpForLevel(level + 1);
 
   const bw = extras.bodyWeight || null;
-  const ranks = LIFTS.map((l) => {
-    const best = liftBest[l.id] || 0;
-    const ratio = bw && best ? best / bw : 0;
-    let tier = -1;
-    l.std.forEach((r, i) => { if (ratio >= r) tier = i; });
-    const nextStd = tier + 1 < l.std.length ? l.std[tier + 1] : null;
-    return {
-      ...l, best, ratio, tier,
-      tierInfo: tier >= 0 ? RANK_TIERS[tier] : null,
-      nextTier: nextStd != null ? RANK_TIERS[tier + 1] : null,
-      nextTarget: nextStd != null && bw ? nextStd * bw : null,
-      progress: nextStd != null && bw ? Math.min(1, ratio / nextStd) : (bw && best > 0 ? 1 : 0)
-    };
-  });
+  const ranks = computeExerciseRanks(
+    history,
+    extras.prs || [],
+    extras.customExerciseMuscles || {},
+    extras.resolveExerciseCategory || null
+  );
   const topTier = Math.max(-1, ...ranks.map((r) => r.tier));
 
   const mCol = extras.monsterCollection || {};
@@ -1258,39 +1231,6 @@ export function ProfileView({
                   ? `${toNext} more day${toNext === 1 ? '' : 's'} in a row for ${fmtMult(profile.nextTier.mult)} XP. Miss a day and it resets.`
                   : 'Max streak bonus reached. Legendary.'}
               </Text>
-            </View>
-
-            {/* Ranks */}
-            <View style={s.card}>
-              <View style={s.between}>
-                <Text style={s.cardTitle}>Strength Ranks</Text>
-                <Text style={s.muted}>{profile.bodyWeight ? `at ${fmtKg(profile.bodyWeight)} kg bodyweight` : ''}</Text>
-              </View>
-              {profile.ranks.map((r) => {
-                const color = r.tierInfo ? r.tierInfo.color : THEME.textMuted;
-                return (
-                  <View key={r.id} style={s.rankRow}>
-                    <View style={s.row}>
-                      <View style={[s.rankBadge, { backgroundColor: withAlpha(color.startsWith('#') ? color : '#8E8EA8', 0.18) }]}>
-                        <Ionicons name={r.icon} size={20} color={color} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <View style={s.between}>
-                          <Text style={s.rankName}>{r.label}</Text>
-                          <Text style={{ color, fontWeight: '900', fontSize: 12, letterSpacing: 1 }}>
-                            {r.tierInfo ? r.tierInfo.name.toUpperCase() : 'UNRANKED'}
-                          </Text>
-                        </View>
-                        <Text style={s.muted}>
-                          {r.best ? `Est. 1RM ${fmtKg(r.best)} kg` : 'Not logged yet'}
-                          {r.nextTier && r.nextTarget ? ` · ${r.nextTier.name} at ${fmtKg(r.nextTarget)} kg` : ''}
-                        </Text>
-                        <View style={s.barTrack}><View style={[s.barFill, { width: `${(r.progress || 0) * 100}%`, backgroundColor: r.nextTier ? r.nextTier.color : color }]} /></View>
-                      </View>
-                    </View>
-                  </View>
-                );
-              })}
             </View>
 
             {/* Achievements summary */}
