@@ -376,14 +376,12 @@ const STORAGE_KEYS = {
 };
 
 const CURRENT_UPDATE = {
-  id: '2026-12-20-workout-importer',
-  badge: 'WORKOUT IMPORT',
-  title: "Hevy & Liftoff Workout Importer",
+  id: '2026-12-20-monster-economy-tweak',
+  badge: 'MONSTER BALANCE',
+  title: "Monster Pack Economy Update",
   items: [
-    { icon: 'cloud-upload-outline', text: 'Import past workouts from Hevy (.csv) or Liftoff (.csv / .json) at the bottom of the Kat (Profile) tab' },
-    { icon: 'swap-horizontal-outline', text: 'Auto-detects source format, converts lbs to kg, maps warmup/failure/dropset types, and adds custom lifts' },
-    { icon: 'shield-checkmark-outline', text: 'Preview summary shows workouts, sets, new exercises, and duplicate sessions skipped before saving' },
-    { icon: 'stats-chart-outline', text: 'Automatically recalculates PR Vault, 15-week Heatmap, Strength Ranks, XP, and Achievements' }
+    { icon: 'pricetag-outline', text: 'Monster Energy packs now cost 50 coins each' },
+    { icon: 'cash-outline', text: 'Duplicate card sell values have been cut in half across all rarities' }
   ]
 };
 

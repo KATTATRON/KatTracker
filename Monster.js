@@ -10,7 +10,7 @@ import { MONSTER_PACK_URI } from './MonsterPackArt';
 import { SECRET_ART } from './MonsterSecretArt';
 import { ART_RARE_IMAGES } from './MonsterArtRare';
 
-export const MONSTER_PACK_COST = 25;
+export const MONSTER_PACK_COST = 50;
 export const SECRET_PULL_CHANCE = 0.001; // 1 in 1000 (last slot only)
 export const REWARD_SECRET_CHANCE = 0.002; // 1 in 500 in session reward packs
 export const ART_RARE_CHANCE = 0.01; // 1 in 100
@@ -18,19 +18,19 @@ export const REWARD_ART_RARE_CHANCE = 0.02; // 1 in 50 in session reward packs
 export const HOLO_PULL_CHANCE = 0.2; // 1 in 5 (5x rarer than normal)
 
 export const MONSTER_RARITY = {
-  secret:    { id: 'secret',    label: 'Secret Rare', color: '#EC4899', sell: 1000, weight: 0,  order: 0 },
-  artrare:   { id: 'artrare',   label: 'Art Rare',    color: '#06B6D4', sell: 200,  weight: 0,  order: 0.5 },
-  legendary: { id: 'legendary', label: 'Legendary',   color: '#D97706', sell: 50,   weight: 5,  order: 1 },
-  epic:      { id: 'epic',      label: 'Epic',        color: '#9333EA', sell: 30,   weight: 10, order: 2 },
-  rare:      { id: 'rare',      label: 'Rare',        color: '#2563EB', sell: 20,   weight: 17, order: 3 },
-  uncommon:  { id: 'uncommon',  label: 'Uncommon',    color: '#16A34A', sell: 10,   weight: 28, order: 4 },
-  common:    { id: 'common',    label: 'Common',      color: '#9CA3AF', sell: 5,    weight: 40, order: 5 }
+  secret:    { id: 'secret',    label: 'Secret Rare', color: '#EC4899', sell: 500,  weight: 0,  order: 0 },
+  artrare:   { id: 'artrare',   label: 'Art Rare',    color: '#06B6D4', sell: 100,  weight: 0,  order: 0.5 },
+  legendary: { id: 'legendary', label: 'Legendary',   color: '#D97706', sell: 25,   weight: 5,  order: 1 },
+  epic:      { id: 'epic',      label: 'Epic',        color: '#9333EA', sell: 15,   weight: 10, order: 2 },
+  rare:      { id: 'rare',      label: 'Rare',        color: '#2563EB', sell: 10,   weight: 17, order: 3 },
+  uncommon:  { id: 'uncommon',  label: 'Uncommon',    color: '#16A34A', sell: 5,    weight: 28, order: 4 },
+  common:    { id: 'common',    label: 'Common',      color: '#9CA3AF', sell: 2,    weight: 40, order: 5 }
 };
 
 export const cardSellPrice = (card, isHolo = false) => {
   if (!card) return 0;
   if (card.rarity === 'secret' || card.rarity === 'artrare') return MONSTER_RARITY[card.rarity].sell;
-  return (MONSTER_RARITY[card.rarity]?.sell || 5) * (isHolo ? 3 : 1);
+  return (MONSTER_RARITY[card.rarity]?.sell || 2) * (isHolo ? 3 : 1);
 };
 
 // Complete Series 1 deck: 57 drawn cans (Common-Legendary) + 3 Secret Rare Full-Art Titans
