@@ -21,6 +21,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { THEME, withAlpha, applyTheme, FONT_DISPLAY, FONT_BODY, FONT_MONO, TABULAR_NUMS } from './theme';
 import { computeProfile, rebuildProfileStyles, LevelPill, StreakBadge, MuscleMap, ExerciseMuscleMap, KatSidebarCard, ProfileView, WorkoutCompleteModal, buildSessionSummary, streakMultiplier } from './Profile';
 import { StrengthRanksCard, StrengthRanksModal, rebuildStrengthRankStyles } from './StrengthRanks';
+import { rebuildImportStyles } from './src/components/WorkoutImportCard';
+import { normalizeImportExerciseKey } from './src/utils/workoutImporter';
 import { defaultCat, sanitizeCat, coinsForLevel, getAutoKatMood, CatMini } from './Cat';
 import { MONSTER_PACK_COST, cardSellPrice, defaultMonsterState, sanitizeMonsterState, MonsterPackModal } from './Monster';
 
@@ -374,14 +376,14 @@ const STORAGE_KEYS = {
 };
 
 const CURRENT_UPDATE = {
-  id: '2026-12-20-strength-ranks-liftoff',
-  badge: 'STRENGTH RANKS',
-  title: "Liftoff-Style Strength Ranks",
+  id: '2026-12-20-workout-importer',
+  badge: 'WORKOUT IMPORT',
+  title: "Hevy & Liftoff Workout Importer",
   items: [
-    { icon: 'shield-checkmark-outline', text: 'Moved Strength Ranks to the Stats tab with a Top 3 preview card and metallic tier shields' },
-    { icon: 'list-outline', text: 'Added a "See All" modal ranking every weighted exercise from highest tier & progress to lowest' },
-    { icon: 'barbell-outline', text: 'Calibrated exercise-specific kg thresholds (Bronze → Mythic) with smart fallbacks for custom lifts' },
-    { icon: 'trending-up-outline', text: 'Added exact "X kg to [Next Rank]" progress bars and tap-to-expand tier target ladders' }
+    { icon: 'cloud-upload-outline', text: 'Import past workouts from Hevy (.csv) or Liftoff (.csv / .json) at the bottom of the Kat (Profile) tab' },
+    { icon: 'swap-horizontal-outline', text: 'Auto-detects source format, converts lbs to kg, maps warmup/failure/dropset types, and adds custom lifts' },
+    { icon: 'shield-checkmark-outline', text: 'Preview summary shows workouts, sets, new exercises, and duplicate sessions skipped before saving' },
+    { icon: 'stats-chart-outline', text: 'Automatically recalculates PR Vault, 15-week Heatmap, Strength Ranks, XP, and Achievements' }
   ]
 };
 
@@ -1612,6 +1614,7 @@ export default function App() {
   const [prBanner, setPrBanner] = useState(null);
   const [profileVisible, setProfileVisible] = useState(false);
   const [strengthRanksModalVisible, setStrengthRanksModalVisible] = useState(false);
+  const [lastImportBanner, setLastImportBanner] = useState('');
   const [restConfirmVisible, setRestConfirmVisible] = useState(false);
   const [updateLogVisible, setUpdateLogVisible] = useState(false);
   const [cat, setCat] = useState(defaultCat());
@@ -1690,6 +1693,7 @@ export default function App() {
     Object.assign(styles, buildStyles());
     rebuildProfileStyles();
     rebuildStrengthRankStyles();
+    rebuildImportStyles();
     setThemeVersion((v) => v + 1);
   };
   const handlePR = (name, set) => {
@@ -2896,6 +2900,133 @@ export default function App() {
     const updated = prs.filter(p => p.id !== id);
     setPrs(updated);
     saveData(STORAGE_KEYS.PRS, updated);
+  };
+
+  const handleConfirmWorkoutImport = async (preview) => {
+    if (!preview || !Array.isArray(preview.newWorkouts) || preview.newWorkouts.length === 0) {
+      return null;
+    }
+
+    // 1. Merge new sessions into history chronologically
+    const nextHistory = { ...history };
+    preview.newWorkouts.forEach(({ dateStr, session }) => {
+      const existing = getSessionsForDate(nextHistory, dateStr);
+      const merged = [...existing, session].sort(
+        (a, b) => (a.startedAt || a.timestamp || 0) - (b.startedAt || b.timestamp || 0)
+      );
+      nextHistory[dateStr] = merged;
+    });
+
+    // 2. Register new custom exercises & inferred muscle categories
+    let nextCustomPool = [...customExercisePool];
+    let customPoolChanged = false;
+    let nextCustomMuscles = { ...customExerciseMuscles };
+    let customMusclesChanged = false;
+
+    (preview.newCustomExercises || []).forEach(({ name, inferredCategories }) => {
+      const clean = String(name || '').trim();
+      if (!clean) return;
+      const existsInPool =
+        BASE_EXERCISE_POOL.some((e) => e.toLowerCase() === clean.toLowerCase()) ||
+        nextCustomPool.some((e) => e.toLowerCase() === clean.toLowerCase());
+      if (!existsInPool) {
+        nextCustomPool.push(clean);
+        customPoolChanged = true;
+      }
+      const key = normalizeImportExerciseKey(clean);
+      if (key && !nextCustomMuscles[key] && Array.isArray(inferredCategories) && inferredCategories.length > 0) {
+        nextCustomMuscles[key] = inferredCategories;
+        customMusclesChanged = true;
+      }
+    });
+
+    // 3. Recalculate & update PR Vault + Big-3 PR coin bank
+    const importedPeaks = {}; // normalizedKey -> { exercise, weight, date }
+    const importedBig3 = {};
+    preview.newWorkouts.forEach(({ dateStr, session }) => {
+      (session.exercises || []).forEach((ex) => {
+        const key = normalizeImportExerciseKey(ex.name);
+        if (!key) return;
+        const lift = matchBig3Lift(ex.name);
+        getWorkingPerformedSets(ex.sets).forEach((st) => {
+          const w = parseFloat(st.weight) || 0;
+          if (w <= 0) return;
+          if (!importedPeaks[key] || w > importedPeaks[key].weight) {
+            importedPeaks[key] = { exercise: ex.name, weight: w, date: dateStr };
+          }
+          if (lift && w > (importedBig3[lift] || 0)) {
+            importedBig3[lift] = w;
+          }
+        });
+      });
+    });
+
+    const existingPrMaxByKey = {};
+    prs.forEach((p) => {
+      const key = normalizeImportExerciseKey(p.exercise);
+      const w = parseFloat(p.weight) || 0;
+      if (key && w > (existingPrMaxByKey[key] || 0)) existingPrMaxByKey[key] = w;
+    });
+
+    let nextPrs = [...prs];
+    let newPrsCount = 0;
+    Object.entries(importedPeaks).forEach(([key, peak]) => {
+      if (peak.weight > (existingPrMaxByKey[key] || 0)) {
+        nextPrs = nextPrs.filter((p) => normalizeImportExerciseKey(p.exercise) !== key);
+        nextPrs.unshift({
+          id: `imp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          exercise: peak.exercise,
+          weight: peak.weight,
+          date: peak.date,
+        });
+        newPrsCount += 1;
+      }
+    });
+
+    const nextBest = { ...(prCoinBank?.best || { bench: 0, squat: 0, deadlift: 0 }) };
+    let prLiftCoins = 0;
+    Object.keys(importedBig3).forEach((lift) => {
+      const w = importedBig3[lift];
+      if (w > (nextBest[lift] || 0)) {
+        prLiftCoins += Math.floor(w);
+        nextBest[lift] = w;
+      }
+    });
+
+    // Persist & trigger React state recalculations (heatmaps, weekly stats, strength ranks, XP/levels)
+    setHistory(nextHistory);
+    await saveData(STORAGE_KEYS.HISTORY, nextHistory);
+
+    if (customPoolChanged) {
+      setCustomExercisePool(nextCustomPool);
+      await saveData(STORAGE_KEYS.CUSTOM_EX_POOL, nextCustomPool);
+    }
+    if (customMusclesChanged) {
+      setCustomExerciseMuscles(nextCustomMuscles);
+      await saveData(STORAGE_KEYS.CUSTOM_EX_MUSCLES, nextCustomMuscles);
+    }
+    if (newPrsCount > 0) {
+      setPrs(nextPrs);
+      await saveData(STORAGE_KEYS.PRS, nextPrs);
+    }
+    if (prLiftCoins > 0) {
+      const nextBank = { best: nextBest, coins: (prCoinBank?.coins || 0) + prLiftCoins };
+      setPrCoinBank(nextBank);
+      await saveData(STORAGE_KEYS.PR_COINS, nextBank);
+    }
+
+    const bannerMsg = `Imported ${preview.newWorkouts.length} workout${preview.newWorkouts.length === 1 ? '' : 's'} (${preview.totalSets} sets) from ${preview.sourceLabel}. PRs, ranks & heatmaps updated!`;
+    setLastImportBanner(bannerMsg);
+    haptic([0, 40, 30, 40]);
+
+    return {
+      sourceLabel: preview.sourceLabel,
+      importedWorkouts: preview.newWorkouts.length,
+      importedSets: preview.totalSets,
+      skippedDuplicates: preview.duplicateCount,
+      addedExercises: preview.newCustomExercises.length,
+      newPrsCount,
+    };
   };
 
   useEffect(() => {
@@ -4626,6 +4757,10 @@ export default function App() {
               onOpenRewardPack={handleOpenRewardPack}
               autoMood={katAutoMood}
               onFeedKat={handleFeedKat}
+              history={history}
+              exercisePool={combinedExercisePool}
+              onImportWorkouts={handleConfirmWorkoutImport}
+              lastImportBanner={lastImportBanner}
             />
           </View>
         )}

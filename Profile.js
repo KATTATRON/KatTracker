@@ -14,6 +14,7 @@ import {
   MonsterBinderModal, MONSTER_CARDS, NON_SECRET_CARDS, MAIN_COLLECTION_CARDS, ART_RARE_CARDS, MONSTER_PACK_COST, defaultMonsterState
 } from './Monster';
 import { RANK_TIERS, computeExerciseRanks } from './StrengthRanks';
+import { ImportWorkoutsCard } from './src/components/WorkoutImportCard';
 export { RANK_TIERS };
 
 // ---------- small helpers ----------
@@ -1031,7 +1032,8 @@ const MOOD_REACTIONS = {
 export function ProfileView({
   profile, onThemeChange, cat, onCatChange,
   extraCoins = 0, monsterState, todayDateStr, onScanMonster,
-  onRedeemCode, onOpenRewardPack, autoMood = 'happy', onFeedKat
+  onRedeemCode, onOpenRewardPack, autoMood = 'happy', onFeedKat,
+  history = {}, exercisePool = [], onImportWorkouts, lastImportBanner = ''
 }) {
   const [themeMsg, setThemeMsg] = useState('');
   const [editing, setEditing] = useState(false);
@@ -1316,6 +1318,12 @@ export function ProfileView({
               </View>
               {codeMsg ? <Text style={[s.muted, { marginTop: 8, color: THEME.accent }]}>{codeMsg}</Text> : null}
             </View>
+            <ImportWorkoutsCard
+              existingHistory={history}
+              existingExercises={exercisePool}
+              onConfirmImport={onImportWorkouts}
+              lastImportBanner={lastImportBanner}
+            />
       <AchievementsModal visible={showAch} onClose={() => setShowAch(false)} achievements={profile.achievements} />
       <WardrobeModal visible={showShop} onClose={() => setShowShop(false)} cat={catData} onCatChange={(c) => onCatChange && onCatChange(c)} balance={balance} />
       <MonsterBinderModal visible={showBinder} onClose={() => setShowBinder(false)} monsterState={mState} />
