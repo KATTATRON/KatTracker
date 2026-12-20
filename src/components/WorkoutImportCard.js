@@ -411,6 +411,7 @@ export function WorkoutImportModal({
   const [errorMsg, setErrorMsg] = useState('');
   const [importing, setImporting] = useState(false);
   const [resultSummary, setResultSummary] = useState(null);
+  const [showAllCustom, setShowAllCustom] = useState(false);
 
   const fileInputRef = useRef(null);
   const dropZoneRef = useRef(null);
@@ -422,6 +423,7 @@ export function WorkoutImportModal({
     setErrorMsg('');
     setImporting(false);
     setResultSummary(null);
+    setShowAllCustom(false);
   };
 
   const handleClose = () => {
@@ -646,7 +648,7 @@ export function WorkoutImportModal({
                 </View>
 
                 <Text style={[s.muted, { marginTop: 8 }]}>
-                  {unitNotice} · {preview.newWorkouts.length} new workout{preview.newWorkouts.length === 1 ? '' : 's'} ready to import
+                  {unitNotice} · {preview.matchedExercisesCount ?? 0} matched · {preview.newCustomExercises.length} new custom
                 </Text>
 
                 <View style={s.kpiGrid}>
@@ -692,7 +694,7 @@ export function WorkoutImportModal({
                       New Custom Exercises ({preview.newCustomExercises.length})
                     </Text>
                     <View style={s.chipRow}>
-                      {preview.newCustomExercises.slice(0, 14).map((ex) => (
+                      {(showAllCustom ? preview.newCustomExercises : preview.newCustomExercises.slice(0, 14)).map((ex) => (
                         <View key={ex.name} style={s.exChip}>
                           <Text style={s.exChipText}>
                             + {ex.name}
@@ -701,11 +703,14 @@ export function WorkoutImportModal({
                         </View>
                       ))}
                       {preview.newCustomExercises.length > 14 ? (
-                        <View style={s.exChip}>
-                          <Text style={s.exChipText}>
-                            +{preview.newCustomExercises.length - 14} more
+                        <TouchableOpacity
+                          style={[s.exChip, { borderColor: THEME.accent, backgroundColor: THEME.accentMuted }]}
+                          onPress={() => setShowAllCustom((v) => !v)}
+                        >
+                          <Text style={[s.exChipText, { color: THEME.accent }]}>
+                            {showAllCustom ? 'Show less' : `+${preview.newCustomExercises.length - 14} more (tap to show all)`}
                           </Text>
-                        </View>
+                        </TouchableOpacity>
                       ) : null}
                     </View>
                   </>

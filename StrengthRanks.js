@@ -111,138 +111,197 @@ const RAW_EXERCISE_THRESHOLDS = {
   'Flat Bench Press (Barbell)': [40, 60, 85, 110, 140, 175],
   'Bench Press': [40, 60, 85, 110, 140, 175],
   'Barbell Bench Press': [40, 60, 85, 110, 140, 175],
+  'Floor Press (Barbell)': [35, 55, 80, 105, 132.5, 165],
   'Close Grip Bench': [35, 55, 75, 97.5, 125, 155],
   'Close Grip Bench Press': [35, 55, 75, 97.5, 125, 155],
   'Incline Barbell Press': [35, 55, 75, 100, 125, 155],
   'Incline Bench Press': [35, 55, 75, 100, 125, 155],
   'Incline Press': [35, 55, 75, 100, 125, 155],
   'Incline Smith': [35, 55, 75, 100, 125, 155],
+  'Smith Machine Bench Press': [35, 55, 80, 105, 132.5, 165],
+  'Smith Machine Incline Press': [32.5, 50, 72.5, 95, 120, 150],
   'Decline Barbell Press': [45, 65, 90, 115, 145, 180],
   'Incline Dumbbell Press': [14, 20, 28, 36, 45, 55],
   'Dumbbell Bench Press': [16, 24, 32, 42, 52, 62],
-  'Machine Chest Press': [35, 55, 80, 105, 135, 165],
-  'Chest Press (Machine)': [35, 55, 80, 105, 135, 165],
-  'Chest Press': [35, 55, 80, 105, 135, 165],
+  'Decline Dumbbell Press': [14, 22, 30, 40, 50, 60],
+  'Machine Chest Press': [35, 55, 77.5, 102.5, 130, 160],
+  'Chest Press (Machine)': [35, 55, 77.5, 102.5, 130, 160],
+  'Chest Press': [35, 55, 77.5, 102.5, 130, 160],
+  'Iso-Lateral Chest Press': [30, 47.5, 67.5, 90, 115, 142.5],
+  'Chest Press (Plate Loaded)': [35, 55, 77.5, 102.5, 130, 160],
   'Dumbbell Chest Flys': [8, 12, 16, 22, 28, 36],
-  'Cable Crossover Flys': [10, 15, 22.5, 30, 40, 50],
-  'Pec Deck Flys': [25, 40, 60, 80, 105, 130],
-  'Dips (Chest Focus)': [10, 20, 35, 50, 70, 90],
-  'Dips (Triceps Focus)': [10, 20, 35, 50, 70, 90],
-  'Dips': [10, 20, 35, 50, 70, 90],
-  'Push-ups (Standard / Deficit)': [5, 15, 25, 40, 55, 75],
+  'Incline Dumbbell Flys': [7, 11, 15, 20, 26, 34],
+  'Cable Crossover Flys': [7.5, 12.5, 17.5, 25, 32.5, 42.5],
+  'Pec Deck Flys': [20, 35, 50, 67.5, 85, 105],
+  'Dips (Chest Focus)': [5, 15, 27.5, 42.5, 57.5, 75],
+  'Dips (Triceps Focus)': [5, 15, 27.5, 42.5, 57.5, 75],
+  'Dips': [5, 15, 27.5, 42.5, 57.5, 75],
+  'Push-ups (Standard / Deficit)': [5, 12.5, 22.5, 35, 47.5, 65],
 
   // --- BACK ---
   'Conventional Deadlift': [60, 100, 140, 180, 220, 260],
   'Deadlift': [60, 100, 140, 180, 220, 260],
+  'Sumo Deadlift': [60, 100, 140, 180, 220, 260],
+  'Trap Bar Deadlift': [65, 105, 145, 185, 230, 275],
   'Rack Pulls': [80, 120, 160, 200, 250, 300],
   'Barbell Rows': [40, 60, 80, 100, 125, 150],
   'Barbell Row': [40, 60, 80, 100, 125, 150],
+  'Pendlay Row': [40, 60, 80, 100, 125, 150],
+  'Chest Supported Row': [30, 47.5, 67.5, 90, 112.5, 137.5],
+  'Iso-Lateral Row': [30, 47.5, 67.5, 90, 112.5, 137.5],
   'T-Bar Rows': [35, 55, 75, 100, 125, 155],
   'One-Arm Dumbbell Rows': [16, 24, 34, 44, 56, 70],
-  'Lat Pulldown (Wide Grip)': [35, 55, 75, 95, 115, 140],
-  'Lat Pulldown': [35, 55, 75, 95, 115, 140],
-  'Lat Pullovers': [20, 30, 45, 60, 75, 95],
-  'Seated Cable Rows (Close Grip)': [35, 55, 75, 95, 120, 145],
-  'Seated Row (Wide Grip)': [35, 55, 75, 95, 120, 145],
-  'Seated Machine Row Close Grip': [35, 55, 75, 95, 120, 145],
-  'Seated Machine Row (close Grip)': [35, 55, 75, 95, 120, 145],
-  'Seated Machine Rows (Close Grip)': [35, 55, 75, 95, 120, 145],
-  'Machine Row Flared elbows': [35, 55, 75, 95, 120, 145],
-  'Machine Row Flared elbow': [35, 55, 75, 95, 120, 145],
-  'High-to-Low Cable Row': [30, 50, 70, 90, 115, 140],
-  'High-to-Low Row': [30, 50, 70, 90, 115, 140],
-  'Straight-Arm Cable Pulldowns': [15, 25, 35, 47.5, 60, 75],
-  'Pull-ups (Bodyweight / Weighted)': [5, 15, 25, 40, 55, 75],
-  'Pull-ups': [5, 15, 25, 40, 55, 75],
-  'Hyperextensions (Back Extensions)': [10, 20, 35, 50, 65, 85],
+  'Meadows Row': [15, 25, 35, 47.5, 60, 75],
+  'Lat Pulldown (Wide Grip)': [35, 52.5, 70, 90, 112.5, 135],
+  'Lat Pulldown (Close Grip)': [35, 52.5, 70, 90, 112.5, 135],
+  'Lat Pulldown (Underhand)': [35, 52.5, 70, 90, 112.5, 135],
+  'Lat Pulldown': [35, 52.5, 70, 90, 112.5, 135],
+  'Single Arm Lat Pulldown': [17.5, 25, 35, 45, 55, 67.5],
+  'Lat Pullovers': [20, 30, 42.5, 57.5, 72.5, 90],
+  'Cable Pullover': [17.5, 27.5, 37.5, 50, 62.5, 77.5],
+  'Seated Cable Rows (Close Grip)': [35, 52.5, 72.5, 92.5, 115, 140],
+  'Seated Row (Wide Grip)': [35, 52.5, 72.5, 92.5, 115, 140],
+  'Seated Machine Row Close Grip': [35, 52.5, 72.5, 92.5, 115, 140],
+  'Seated Machine Row (close Grip)': [35, 52.5, 72.5, 92.5, 115, 140],
+  'Seated Machine Rows (Close Grip)': [35, 52.5, 72.5, 92.5, 115, 140],
+  'Machine Row Flared elbows': [32.5, 50, 67.5, 87.5, 110, 135],
+  'Machine Row Flared elbow': [32.5, 50, 67.5, 87.5, 110, 135],
+  'High-to-Low Cable Row': [30, 47.5, 67.5, 87.5, 110, 135],
+  'High-to-Low Row': [30, 47.5, 67.5, 87.5, 110, 135],
+  'Straight-Arm Cable Pulldowns': [15, 22.5, 32.5, 42.5, 55, 67.5],
+  'Pull-ups (Bodyweight / Weighted)': [5, 12.5, 22.5, 35, 47.5, 62.5],
+  'Pull-ups': [5, 12.5, 22.5, 35, 47.5, 62.5],
+  'Assisted Pull-ups': [5, 15, 25, 35, 45, 60],
+  'Hyperextensions (Back Extensions)': [10, 20, 32.5, 45, 60, 77.5],
+  'Back Extension (Weighted)': [10, 20, 32.5, 45, 60, 77.5],
 
   // --- SHOULDERS ---
   'Overhead Press (Barbell)': [25, 40, 55, 72.5, 90, 110],
   'Overhead Press': [25, 40, 55, 72.5, 90, 110],
   'Shoulder Press': [25, 40, 55, 72.5, 90, 110],
+  'Smith Machine Overhead Press': [25, 40, 55, 72.5, 90, 110],
+  'Machine Shoulder Press': [25, 40, 57.5, 77.5, 97.5, 120],
   'Push Press': [35, 50, 70, 90, 115, 140],
   'Seated Dumbbell Shoulder Press': [12, 18, 26, 34, 42, 52],
   'Arnold Press': [10, 16, 22, 30, 38, 48],
-  'Lateral Raises (Dumbbell)': [6, 9, 12, 16, 20, 26],
-  'Lateral Raise': [6, 9, 12, 16, 20, 26],
-  'Lateral Raises (Cable)': [5, 7.5, 12.5, 17.5, 22.5, 30],
-  'Lateral Raises (Machine)': [20, 35, 50, 70, 90, 115],
-  'Front Raises (Dumbbell / Cable)': [6, 10, 14, 18, 24, 30],
-  'Rear Delt Flys (Pec Deck)': [20, 35, 50, 65, 85, 105],
-  'Reverse Flys': [20, 35, 50, 65, 85, 105],
-  'Face Pulls (Rope)': [12.5, 20, 30, 40, 52.5, 65],
+  'Lateral Raises (Dumbbell)': [5, 7.5, 10, 14, 18, 24],
+  'Single Arm Dumbbell Lateral Raise': [5, 7.5, 10, 14, 18, 24],
+  'Lateral Raise': [5, 7.5, 10, 14, 18, 24],
+  'Lateral Raises (Cable)': [5, 7.5, 10, 13.5, 17.5, 22],
+  'Single Arm Cable Lateral Raise': [5, 7.5, 10, 13.5, 17.5, 22],
+  'Lateral Raises (Machine)': [12.5, 20, 27.5, 37.5, 47.5, 60],
+  'Front Raises (Dumbbell / Cable)': [5, 8, 12, 16, 20, 26],
+  'Cable Front Raise': [5, 7.5, 11, 15, 19, 24],
+  'Rear Delt Flys (Pec Deck)': [15, 25, 37.5, 50, 62.5, 77.5],
+  'Reverse Flys': [15, 25, 37.5, 50, 62.5, 77.5],
+  'Reverse Cable Flys': [5, 7.5, 10, 14, 18, 22.5],
+  'Bent Over Rear Delt Flys': [6, 9, 13, 18, 23, 28],
+  'Face Pulls (Rope)': [10, 17.5, 25, 35, 45, 57.5],
   'Dumbbell Shrugs': [20, 30, 42, 55, 70, 90],
-  'Upright Rows (Barbell / Cable)': [20, 32.5, 45, 60, 75, 95],
+  'Barbell Shrugs': [50, 80, 110, 145, 180, 220],
+  'Upright Rows (Barbell / Cable)': [17.5, 27.5, 40, 52.5, 67.5, 82.5],
 
   // --- BICEPS ---
-  'Barbell Curls': [20, 30, 42.5, 55, 67.5, 85],
-  'Chin-ups (Bodyweight / Weighted)': [5, 15, 25, 40, 55, 75],
-  'Dumbbell Curls': [8, 12, 16, 22, 28, 36],
-  'Bicep Curl': [8, 12, 16, 22, 28, 36],
-  'Seated Dumbbell Curls': [8, 12, 16, 22, 28, 36],
-  'Incline Dumbbell Curls': [8, 12, 16, 22, 28, 36],
-  'Hammer Curls': [10, 14, 20, 26, 34, 42],
-  'Concentration Curls': [8, 12, 16, 22, 28, 36],
-  'Zottman Curls': [8, 12, 16, 22, 28, 36],
-  'UWU Curls': [8, 12, 16, 22, 28, 36],
-  'Single arm UWU curl': [7.5, 12.5, 17.5, 25, 32.5, 40],
-  'Single arm Cable Curls': [7.5, 12.5, 17.5, 25, 32.5, 40],
-  'Bayesian Curls': [7.5, 12.5, 17.5, 25, 32.5, 40],
-  'Hammer Curls Cable': [15, 25, 35, 47.5, 60, 75],
-  'Cable Curls (Rope / Straight Bar)': [15, 25, 35, 47.5, 60, 75],
-  'Preacher Curls (EZ Bar)': [17.5, 27.5, 37.5, 50, 62.5, 77.5],
-  'Preacher Curls': [17.5, 27.5, 37.5, 50, 62.5, 77.5],
-  'Precher Curls': [17.5, 27.5, 37.5, 50, 62.5, 77.5],
-  'Spider Curls': [15, 25, 35, 45, 57.5, 72.5],
-  'Reverse Easybar Curl': [15, 22.5, 32.5, 42.5, 55, 67.5],
-  'Preacher Curls (Machine)': [20, 32.5, 45, 60, 75, 95],
+  'Barbell Curls': [17.5, 27.5, 37.5, 50, 62.5, 77.5],
+  'EZ Bar Curls': [17.5, 27.5, 37.5, 50, 62.5, 77.5],
+  'Chin-ups (Bodyweight / Weighted)': [5, 12.5, 22.5, 35, 47.5, 62.5],
+  'Dumbbell Curls': [8, 12, 16, 20, 26, 32],
+  'Hammer Curls (Dumbbell)': [9, 13, 18, 24, 30, 38],
+  'Bicep Curl': [8, 12, 16, 20, 26, 32],
+  'Seated Dumbbell Curls': [8, 12, 16, 20, 26, 32],
+  'Incline Dumbbell Curls': [7, 10, 14, 18, 24, 30],
+  'Hammer Curls': [9, 13, 18, 24, 30, 38],
+  'Concentration Curls': [8, 12, 16, 20, 26, 32],
+  'Zottman Curls': [7, 11, 15, 19, 24, 30],
+  'UWU Curls': [8, 12, 16, 20, 26, 32],
+  'Single arm UWU curl': [6, 10, 15, 20, 25, 32.5],
+  'Single arm Cable Curls': [6, 10, 15, 20, 25, 32.5],
+  'Bayesian Curls': [6, 10, 15, 20, 25, 32.5],
+  'Preacher Curls (Dumbbell)': [8, 12, 16, 21, 26, 32],
+  'Single Arm Preacher Curl': [8, 12, 16, 21, 26, 32],
+  'Hammer Curls Cable': [12.5, 20, 30, 40, 52.5, 65],
+  'Cable Hammer Curls (Rope)': [12.5, 20, 30, 40, 52.5, 65],
+  'Cable Curls (Rope / Straight Bar)': [12.5, 20, 30, 40, 52.5, 65],
+  'Preacher Curls (EZ Bar)': [15, 25, 35, 45, 57.5, 70],
+  'Preacher Curls': [15, 25, 35, 45, 57.5, 70],
+  'Precher Curls': [15, 25, 35, 45, 57.5, 70],
+  'Spider Curls': [12.5, 20, 30, 40, 50, 62.5],
+  'Reverse Easybar Curl': [12.5, 20, 27.5, 37.5, 47.5, 60],
+  'Preacher Curls (Machine)': [17.5, 27.5, 37.5, 50, 65, 80],
 
   // --- TRICEPS ---
-  'Skull Crushers (EZ Bar)': [20, 30, 42.5, 55, 70, 85],
+  'Skull Crushers (EZ Bar)': [17.5, 27.5, 37.5, 50, 62.5, 77.5],
+  'EZ Bar Tricep Extension': [17.5, 27.5, 37.5, 50, 62.5, 77.5],
   'JM-Press': [25, 40, 55, 72.5, 90, 110],
-  'Tricep Rope Pushdowns': [17.5, 27.5, 40, 52.5, 67.5, 85],
-  'Cable V-Bar Pushdowns': [20, 32.5, 45, 60, 75, 95],
-  'Single arm Tricep pushdowns': [7.5, 12.5, 17.5, 25, 32.5, 40],
-  'Single arm Tricep pushdown': [7.5, 12.5, 17.5, 25, 32.5, 40],
-  'Machine Tricep Pressdown': [30, 50, 70, 95, 120, 150],
-  'Machine Dips': [35, 55, 80, 105, 135, 165],
-  'Overhead Tricep Extension (Dumbbell)': [12, 20, 28, 38, 48, 60],
-  'Overhead Tricep Extension': [12, 20, 28, 38, 48, 60],
-  'Tricep Dumbbell Kickbacks': [6, 10, 14, 18, 24, 30],
-  'Bench Dips': [5, 15, 30, 45, 60, 80],
-  'Diamond Push-ups': [5, 15, 25, 40, 55, 75],
+  'Tricep Rope Pushdowns': [15, 25, 35, 47.5, 60, 75],
+  'Cable V-Bar Pushdowns': [17.5, 27.5, 40, 55, 70, 87.5],
+  'Overhead Cable Tricep Extension': [15, 22.5, 32.5, 45, 57.5, 72.5],
+  'Single arm Tricep pushdowns': [6, 10, 15, 20, 26, 32.5],
+  'Single arm Tricep pushdown': [6, 10, 15, 20, 26, 32.5],
+  'Machine Tricep Pressdown': [25, 42.5, 60, 82.5, 105, 132.5],
+  'Machine Dips': [30, 50, 72.5, 97.5, 125, 155],
+  'Dip Machine': [30, 50, 72.5, 97.5, 125, 155],
+  'Assisted Dips': [5, 15, 25, 35, 45, 60],
+  'Overhead Tricep Extension (Dumbbell)': [12, 18, 26, 34, 44, 54],
+  'Overhead Tricep Extension': [12, 18, 26, 34, 44, 54],
+  'Tricep Dumbbell Kickbacks': [5, 8, 12, 16, 20, 26],
+  'Bench Dips': [5, 15, 27.5, 40, 55, 72.5],
+  'Diamond Push-ups': [5, 12.5, 22.5, 35, 47.5, 65],
+  'Close Grip Push-ups': [5, 12.5, 22.5, 35, 47.5, 65],
 
   // --- LEGS ---
   'Back Squat (Barbell)': [50, 80, 115, 150, 190, 230],
   'Squat': [50, 80, 115, 150, 190, 230],
+  'Smith Machine Squat': [45, 75, 105, 140, 175, 215],
+  'Hack Squat': [55, 90, 130, 175, 220, 275],
+  'Pendulum Squat': [35, 60, 90, 120, 155, 195],
+  'Belt Squat': [50, 85, 125, 165, 210, 260],
   'Front Squat': [40, 65, 95, 125, 155, 190],
-  'Leg Press': [90, 140, 200, 270, 350, 440],
+  'Goblet Squat': [14, 22, 30, 40, 50, 62],
+  'Leg Press': [80, 130, 185, 250, 325, 410],
+  'Single Leg Press': [40, 65, 95, 125, 162.5, 205],
   'Romanian Deadlift (Barbell / Dumbbell)': [45, 75, 105, 140, 175, 215],
   'Romanian Deadlift': [45, 75, 105, 140, 175, 215],
-  'Hip Thrusts (Barbell)': [60, 100, 140, 185, 235, 290],
-  'Walking Lunges': [12, 20, 30, 42, 55, 70],
-  'Bulgarian Split Squats': [12, 20, 30, 42, 55, 70],
-  'Leg Extensions (Machine)': [35, 55, 80, 105, 130, 160],
-  'Leg Extentions': [35, 55, 80, 105, 130, 160],
-  'Seated Leg Curl': [30, 47.5, 67.5, 90, 112.5, 140],
-  'Lying Leg Curl': [25, 40, 57.5, 77.5, 97.5, 120],
-  'Leg Curl': [30, 47.5, 67.5, 90, 112.5, 140],
-  'Standing Calf Raises': [40, 70, 100, 140, 180, 230],
-  'Calf Raises': [40, 70, 100, 140, 180, 230],
+  'Stiff-Leg Deadlift': [45, 75, 105, 140, 175, 215],
+  'Good Morning (Barbell)': [30, 50, 70, 95, 120, 150],
+  'Hip Thrusts (Barbell)': [55, 95, 135, 180, 230, 285],
+  'Walking Lunges': [12, 20, 28, 38, 50, 62],
+  'Bulgarian Split Squats': [12, 20, 28, 38, 50, 62],
+  'Step-ups': [10, 16, 24, 34, 44, 56],
+  'Leg Extensions (Machine)': [30, 50, 72.5, 97.5, 122.5, 150],
+  'Leg Extentions': [30, 50, 72.5, 97.5, 122.5, 150],
+  'Single Leg Extension': [15, 25, 37.5, 50, 62.5, 75],
+  'Seated Leg Curl': [27.5, 45, 62.5, 85, 107.5, 132.5],
+  'Lying Leg Curl': [22.5, 37.5, 52.5, 72.5, 92.5, 115],
+  'Leg Curl': [27.5, 45, 62.5, 85, 107.5, 132.5],
+  'Single Leg Curl': [14, 22.5, 32.5, 42.5, 55, 67.5],
+  'Standing Calf Raises': [35, 60, 90, 125, 160, 200],
+  'Seated Calf Raise': [25, 45, 65, 90, 115, 145],
+  'Donkey Calf Raise': [40, 70, 105, 145, 185, 230],
+  'Calf Raises': [35, 60, 90, 125, 160, 200],
+  'Hip Abduction (Machine)': [30, 47.5, 67.5, 90, 115, 140],
+  'Hip Adduction (Machine)': [30, 47.5, 67.5, 90, 115, 140],
+  'Glute Kickback (Cable)': [10, 17.5, 25, 35, 45, 57.5],
 
   // --- CORE ---
-  'Plank (Standard / Weighted)': [5, 15, 25, 40, 55, 75],
-  'Abdominal Crunches': [15, 25, 40, 55, 70, 90],
-  'Ab chrunches': [15, 25, 40, 55, 70, 90],
-  'Ab crunches': [15, 25, 40, 55, 70, 90],
-  'Hanging Leg Raises': [5, 12.5, 20, 30, 42.5, 55],
-  'Hanging Knee Raises': [5, 12.5, 20, 30, 42.5, 55],
+  'Plank (Standard / Weighted)': [5, 12.5, 22.5, 35, 47.5, 65],
+  'Abdominal Crunches': [15, 25, 37.5, 52.5, 67.5, 85],
+  'Ab chrunches': [15, 25, 37.5, 52.5, 67.5, 85],
+  'Ab crunches': [15, 25, 37.5, 52.5, 67.5, 85],
+  'Cable Crunch': [20, 32.5, 47.5, 65, 82.5, 102.5],
+  'Decline Sit-ups': [5, 12.5, 20, 30, 40, 52.5],
+  'Hanging Leg Raises': [5, 10, 17.5, 27.5, 37.5, 50],
+  'Hanging Knee Raises': [5, 10, 17.5, 27.5, 37.5, 50],
+  "Captain's Chair Leg Raise": [5, 10, 17.5, 27.5, 37.5, 50],
   'Russian Twists': [8, 14, 20, 28, 36, 46],
-  'Ab Wheel Rollouts': [5, 12.5, 20, 30, 42.5, 55],
-  'Reverse Crunches': [5, 12.5, 20, 30, 42.5, 55],
-  'Cable Woodchoppers': [15, 25, 35, 47.5, 62.5, 80],
-  'Bicycle Crunches': [5, 12.5, 20, 30, 42.5, 55],
-  'Bird Dog': [5, 10, 17.5, 25, 35, 45],
+  'Ab Wheel Rollouts': [5, 10, 17.5, 27.5, 37.5, 50],
+  'Reverse Crunches': [5, 10, 17.5, 27.5, 37.5, 50],
+  'Cable Woodchoppers': [12.5, 20, 30, 42.5, 55, 70],
+  'Torso Rotation (Machine)': [25, 40, 57.5, 77.5, 97.5, 120],
+  'Pallof Press': [7.5, 12.5, 17.5, 25, 32.5, 42.5],
+  'Bicycle Crunches': [5, 10, 17.5, 27.5, 37.5, 50],
+  'Bird Dog': [5, 10, 15, 22.5, 30, 40],
+  'Dead Bug': [5, 10, 15, 22.5, 30, 40],
 };
 
 const EXERCISE_THRESHOLD_MAP = Object.entries(RAW_EXERCISE_THRESHOLDS).reduce(
@@ -253,90 +312,183 @@ const EXERCISE_THRESHOLD_MAP = Object.entries(RAW_EXERCISE_THRESHOLDS).reduce(
   {}
 );
 
+// Carefully calibrated per-muscle fallbacks when custom/unlisted exercises are ranked by muscle group
 const CATEGORY_FALLBACK_THRESHOLDS = {
-  Legs: [40, 65, 95, 130, 165, 205],
-  Quads: [40, 65, 95, 130, 165, 205],
-  Glutes: [45, 75, 110, 150, 190, 240],
-  Hamstrings: [30, 50, 72.5, 97.5, 125, 155],
-  Calves: [40, 70, 100, 140, 180, 230],
-  Adductors: [30, 50, 70, 95, 120, 150],
-  Back: [35, 55, 75, 100, 125, 155],
-  Lats: [35, 55, 75, 95, 120, 145],
-  Traps: [25, 40, 60, 80, 105, 130],
-  Rhomboids: [30, 50, 70, 90, 115, 140],
-  'Lower Back': [40, 65, 95, 125, 160, 200],
-  Chest: [30, 50, 70, 95, 120, 150],
-  'Upper Chest': [27.5, 45, 65, 87.5, 112.5, 140],
-  'Middle Chest': [30, 50, 70, 95, 120, 150],
-  Shoulders: [15, 25, 37.5, 52.5, 67.5, 85],
-  'Front Delt': [20, 32.5, 47.5, 65, 82.5, 102.5],
-  'Side Delt': [6, 10, 14, 20, 26, 34],
-  'Rear Delt': [12.5, 20, 30, 42.5, 55, 70],
-  Biceps: [12.5, 20, 30, 40, 52.5, 67.5],
-  Triceps: [15, 25, 37.5, 50, 65, 82.5],
-  Forearms: [12.5, 20, 30, 40, 52.5, 67.5],
-  Core: [10, 20, 32.5, 45, 60, 75],
+  Legs: [35, 60, 85, 115, 150, 185],
+  Quads: [35, 60, 85, 115, 150, 185],
+  Glutes: [40, 70, 100, 140, 180, 225],
+  Hamstrings: [25, 45, 65, 87.5, 112.5, 140],
+  Calves: [35, 60, 90, 125, 160, 200],
+  Adductors: [25, 40, 57.5, 77.5, 100, 125],
+  Back: [30, 50, 70, 95, 120, 145],
+  Lats: [30, 50, 70, 90, 112.5, 137.5],
+  Traps: [22.5, 37.5, 55, 75, 97.5, 122.5],
+  Rhomboids: [25, 42.5, 60, 80, 102.5, 125],
+  'Lower Back': [35, 60, 85, 115, 145, 180],
+  Chest: [27.5, 45, 65, 90, 115, 145],
+  'Upper Chest': [25, 40, 60, 80, 102.5, 127.5],
+  'Middle Chest': [27.5, 45, 65, 90, 115, 145],
+  Shoulders: [10, 17.5, 25, 35, 45, 57.5],
+  'Front Delt': [12.5, 20, 30, 42.5, 55, 70],
+  'Side Delt': [5, 7.5, 10, 14, 18, 22.5],
+  'Rear Delt': [7.5, 12.5, 17.5, 22.5, 30, 37.5],
+  Biceps: [10, 15, 22.5, 30, 37.5, 47.5],
+  Triceps: [12.5, 20, 27.5, 37.5, 50, 62.5],
+  Forearms: [10, 15, 22.5, 30, 37.5, 47.5],
+  Core: [7.5, 15, 22.5, 32.5, 45, 60],
 };
 
-const DEFAULT_FALLBACK_THRESHOLDS = [25, 40, 60, 85, 110, 140];
+const DEFAULT_FALLBACK_THRESHOLDS = [20, 35, 50, 70, 90, 115];
 
-export function getThresholdsForExercise(name = '', category = null) {
+// Muscle groups whose default standards are already realistic per-arm/hand (don't halve down to ~2.5 kg)
+const ALREADY_SMALL_OR_PER_LIMB_GROUPS = new Set(['Side Delt', 'Rear Delt']);
+
+const roundRankStep = (val) => {
+  if (val <= 15) return Math.max(1, Math.round(val * 2) / 2);
+  if (val <= 35) return Math.round(val);
+  return Math.round(val / 2.5) * 2.5;
+};
+
+export const scaleThresholds = (thresholds, factor = 0.5) =>
+  thresholds.map((t) => roundRankStep(t * factor));
+
+// Detects unilateral / single-limb exercises in both English & German (single, einarmig, einbeinig, etc.)
+export const isUnilateralExerciseName = (name = '') =>
+  /(single[\s-]*(arm|leg|hand|side)?|one[\s-]*(arm|leg|hand)|1[\s-]*(arm|leg)|uni[\s-]?lat(eral)?|einarmig\w*|einbeinig\w*|pro[\s-]*(arm|bein|seite)|each[\s-]*(arm|leg|side))/i.test(
+    String(name)
+  );
+
+// Exercises that already reflect single-hand / per-limb dumbbell weight
+const isInherentlyPerLimbWeight = (name = '') =>
+  /(dumbbell|db\b|kurzhantel|concentration|bayesian|kickback|bulgarian|split squat|lunge|step[\s-]?up|meadows)/i.test(
+    String(name)
+  );
+
+const resolveCategoryThresholds = (categories) => {
+  const list = Array.isArray(categories)
+    ? categories.filter((c) => c && CATEGORY_FALLBACK_THRESHOLDS[c])
+    : categories && CATEGORY_FALLBACK_THRESHOLDS[categories]
+      ? [categories]
+      : [];
+  if (list.length === 0) return { thresholds: null, isSmallSingleGroup: false };
+  if (list.length === 1) {
+    return {
+      thresholds: CATEGORY_FALLBACK_THRESHOLDS[list[0]],
+      isSmallSingleGroup: ALREADY_SMALL_OR_PER_LIMB_GROUPS.has(list[0]),
+    };
+  }
+  const summed = [0, 0, 0, 0, 0, 0];
+  list.forEach((cat) => {
+    const arr = CATEGORY_FALLBACK_THRESHOLDS[cat];
+    for (let i = 0; i < 6; i += 1) summed[i] += arr[i];
+  });
+  return {
+    thresholds: summed.map((v) => roundRankStep(v / list.length)),
+    isSmallSingleGroup: list.every((c) => ALREADY_SMALL_OR_PER_LIMB_GROUPS.has(c)),
+  };
+};
+
+export function getThresholdsForExercise(name = '', categoryOrList = null) {
   const key = normalizeRankKey(name);
   if (EXERCISE_THRESHOLD_MAP[key]) return EXERCISE_THRESHOLD_MAP[key];
 
   const lower = String(name).toLowerCase();
-  // Keyword heuristics for custom / unlisted exercises
-  if (/leg press/.test(lower)) return [90, 140, 200, 270, 350, 440];
-  if (/deadlift|rdl/.test(lower)) {
-    return /romanian|rdl|stiff|dumbbell/.test(lower)
-      ? [45, 75, 105, 140, 175, 215]
-      : [60, 100, 140, 180, 220, 260];
+  const unilateral = isUnilateralExerciseName(lower);
+  const perLimbDumbbell = isInherentlyPerLimbWeight(lower);
+
+  const applyUniIfNeeded = (base, alreadySingle = false) =>
+    unilateral && !alreadySingle ? scaleThresholds(base, 0.5) : base;
+
+  // Keyword heuristics (English + German) for custom / unlisted exercises
+  if (/leg press|beinpresse/.test(lower)) {
+    return applyUniIfNeeded([80, 130, 185, 250, 325, 410]);
   }
-  if (/squat/.test(lower)) {
-    return /split|bulgarian|goblet/.test(lower)
-      ? [12, 20, 30, 42, 55, 70]
-      : [50, 80, 115, 150, 190, 230];
+  if (/deadlift|rdl|kreuzheben/.test(lower)) {
+    if (/romanian|rdl|stiff|dumbbell|kurzhantel|gestreckt/.test(lower)) {
+      return applyUniIfNeeded([45, 75, 105, 140, 175, 215], perLimbDumbbell);
+    }
+    return applyUniIfNeeded([60, 100, 140, 180, 220, 260]);
   }
-  if (/hip thrust/.test(lower)) return [60, 100, 140, 185, 235, 290];
-  if (/calf/.test(lower)) return [40, 70, 100, 140, 180, 230];
-  if (/bench|chest press/.test(lower)) {
-    return /dumbbell|db\b/.test(lower)
-      ? [14, 22, 30, 38, 48, 58]
-      : [35, 55, 80, 105, 135, 165];
+  if (/squat|kniebeuge/.test(lower)) {
+    if (/split|bulgarian|goblet/.test(lower)) {
+      return [12, 20, 28, 38, 50, 62];
+    }
+    return applyUniIfNeeded([50, 80, 115, 150, 190, 230]);
   }
-  if (/overhead press|shoulder press|military press|arnold/.test(lower)) {
-    return /dumbbell|db\b|arnold/.test(lower)
-      ? [12, 18, 26, 34, 42, 52]
-      : [25, 40, 55, 72.5, 90, 110];
+  if (/leg extension|beinstrecker/.test(lower)) {
+    return applyUniIfNeeded([30, 50, 72.5, 97.5, 122.5, 150]);
   }
-  if (/lateral raise|side raise/.test(lower)) {
-    return /machine/.test(lower)
-      ? [20, 35, 50, 70, 90, 115]
-      : [6, 9, 12, 16, 20, 26];
+  if (/leg curl|beinbeuger/.test(lower)) {
+    return applyUniIfNeeded([27.5, 45, 62.5, 85, 107.5, 132.5]);
   }
-  if (/pulldown|row/.test(lower)) {
-    return /one.?arm|single.?arm|dumbbell|db\b/.test(lower)
-      ? [16, 24, 34, 44, 56, 70]
-      : [35, 55, 75, 95, 120, 145];
+  if (/abduction|abduktor|adduction|adduktor/.test(lower)) {
+    return applyUniIfNeeded([30, 47.5, 67.5, 90, 115, 140]);
+  }
+  if (/hip thrust/.test(lower)) {
+    return applyUniIfNeeded([55, 95, 135, 180, 230, 285]);
+  }
+  if (/calf|waden/.test(lower)) {
+    return applyUniIfNeeded([35, 60, 90, 125, 160, 200]);
+  }
+  if (/lateral raise|side raise|seitheben/.test(lower)) {
+    if (/machine|maschine/.test(lower) && !unilateral) {
+      return [12.5, 20, 27.5, 37.5, 47.5, 60];
+    }
+    // Dumbbell & cable lateral raises are already single-hand resistance (~5–24 kg)
+    return [5, 7.5, 10, 14, 18, 23];
+  }
+  if (/rear delt|reverse fly|reverse butterfly|face pull/.test(lower)) {
+    if (/cable|kabel|dumbbell|db\b|kurzhantel/.test(lower) || unilateral) {
+      return [5, 7.5, 10, 14, 18, 23];
+    }
+    return [15, 25, 37.5, 50, 62.5, 77.5];
+  }
+  if (/front raise|frontheben/.test(lower)) {
+    return [5, 8, 12, 16, 20, 26];
+  }
+  if (/bench|chest press|bankdrücken|bankdruecken|brustpresse/.test(lower)) {
+    if (perLimbDumbbell) return [14, 22, 30, 38, 48, 58];
+    return applyUniIfNeeded([35, 55, 77.5, 102.5, 130, 160]);
+  }
+  if (/overhead press|shoulder press|military press|arnold|schulterdrücken|schulterdruecken/.test(lower)) {
+    if (perLimbDumbbell) return [12, 18, 26, 34, 42, 52];
+    return applyUniIfNeeded([25, 40, 55, 72.5, 90, 110]);
+  }
+  if (/pulldown|latzug|row|rudern/.test(lower)) {
+    if (perLimbDumbbell) return [16, 24, 34, 44, 56, 70];
+    return applyUniIfNeeded([35, 52.5, 70, 90, 112.5, 137.5]);
   }
   if (/curl/.test(lower)) {
-    return /barbell|ez|preacher|cable/.test(lower)
-      ? [17.5, 27.5, 37.5, 50, 62.5, 77.5]
-      : [8, 12, 16, 22, 28, 36];
+    if (/barbell|langhantel|ez|sz|preacher|scott|cable|kabel/.test(lower)) {
+      return applyUniIfNeeded([15, 25, 35, 45, 57.5, 70]);
+    }
+    return [8, 12, 16, 20, 26, 32];
   }
-  if (/pushdown|skull|tricep/.test(lower)) {
-    return /single|one.?arm|kickback/.test(lower)
-      ? [7.5, 12.5, 17.5, 25, 32.5, 40]
-      : [17.5, 27.5, 40, 52.5, 67.5, 85];
+  if (/pushdown|pressdown|skull|tricep|trizeps/.test(lower)) {
+    if (perLimbDumbbell) return [10, 16, 22, 30, 38, 48];
+    return applyUniIfNeeded([15, 25, 35, 47.5, 60, 75]);
   }
-  if (/fly|pec deck/.test(lower)) return [12.5, 20, 30, 42.5, 55, 70];
-  if (/shrug/.test(lower)) return [22.5, 35, 50, 67.5, 85, 105];
-  if (/dip|pull.?up|chin.?up/.test(lower)) return [5, 15, 27.5, 42.5, 57.5, 75];
+  if (/fly|pec deck|butterfly/.test(lower)) {
+    if (perLimbDumbbell) return [8, 12, 16, 22, 28, 36];
+    return applyUniIfNeeded([15, 25, 37.5, 50, 65, 80]);
+  }
+  if (/shrug|nacken/.test(lower)) {
+    if (perLimbDumbbell) return [20, 30, 42, 55, 70, 90];
+    return applyUniIfNeeded([45, 70, 100, 135, 170, 210]);
+  }
+  if (/dip|pull.?up|chin.?up|klimmzug/.test(lower)) {
+    return [5, 12.5, 22.5, 35, 47.5, 62.5];
+  }
+  if (/crunch|plank|sit.?up|bauch/.test(lower)) {
+    return [7.5, 15, 22.5, 32.5, 45, 60];
+  }
 
-  if (category && CATEGORY_FALLBACK_THRESHOLDS[category]) {
-    return CATEGORY_FALLBACK_THRESHOLDS[category];
+  // Muscle-group fallback (supports single category or array of muscle categories)
+  const { thresholds: catThresholds, isSmallSingleGroup } = resolveCategoryThresholds(categoryOrList);
+  if (catThresholds) {
+    return applyUniIfNeeded(catThresholds, perLimbDumbbell || isSmallSingleGroup);
   }
-  return DEFAULT_FALLBACK_THRESHOLDS;
+  return applyUniIfNeeded(DEFAULT_FALLBACK_THRESHOLDS, perLimbDumbbell);
 }
 
 const sessionsOf = (history, dateStr) => {
@@ -359,7 +511,7 @@ export function computeExerciseRanks(
   customExerciseMuscles = {},
   resolveCategoryFn = null
 ) {
-  const byKey = {}; // normalizedKey -> { key, name, bestWeight, bestReps, bestDate, category }
+  const byKey = {}; // normalizedKey -> { key, name, bestWeight, bestReps, bestDate, category, categories }
 
   const upsert = (rawName, weight, reps, dateStr) => {
     const cleanName = String(rawName || '').trim();
@@ -369,12 +521,13 @@ export function computeExerciseRanks(
 
     const existing = byKey[key];
     if (!existing) {
-      let category = null;
+      let categories = [];
       if (resolveCategoryFn) {
-        category = resolveCategoryFn(cleanName, customExerciseMuscles);
+        const res = resolveCategoryFn(cleanName, customExerciseMuscles);
+        categories = Array.isArray(res) ? res.filter(Boolean) : (res ? [res] : []);
       } else if (customExerciseMuscles && customExerciseMuscles[key]) {
         const cm = customExerciseMuscles[key];
-        category = Array.isArray(cm) ? cm[0] : cm;
+        categories = Array.isArray(cm) ? cm.filter(Boolean) : [cm];
       }
       byKey[key] = {
         key,
@@ -382,7 +535,8 @@ export function computeExerciseRanks(
         bestWeight: weight,
         bestReps: reps || 0,
         bestDate: dateStr || null,
-        category,
+        categories,
+        category: categories[0] || null,
       };
       return;
     }
@@ -418,7 +572,10 @@ export function computeExerciseRanks(
   });
 
   const ranked = Object.values(byKey).map((entry) => {
-    const thresholds = getThresholdsForExercise(entry.name, entry.category);
+    const thresholds = getThresholdsForExercise(
+      entry.name,
+      entry.categories?.length ? entry.categories : entry.category
+    );
     let tier = -1;
     thresholds.forEach((t, idx) => {
       if (entry.bestWeight >= t) tier = idx;

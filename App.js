@@ -151,56 +151,91 @@ const EXERCISE_DICTIONARY = [
   { name: 'Dips (Chest Focus)', category: 'Chest' },
   { name: 'Dips (Triceps Focus)', category: 'Triceps' },
   { name: 'Flat Bench Press (Barbell)', category: 'Chest' },
+  { name: 'Dumbbell Bench Press', category: 'Chest' },
+  { name: 'Floor Press (Barbell)', category: 'Chest' },
   { name: 'Incline Dumbbell Press', category: 'Chest' },
   { name: 'Decline Barbell Press', category: 'Chest' },
+  { name: 'Decline Dumbbell Press', category: 'Chest' },
   { name: 'Dumbbell Chest Flys', category: 'Chest' },
+  { name: 'Incline Dumbbell Flys', category: 'Chest' },
   { name: 'Cable Crossover Flys', category: 'Chest' },
   { name: 'Push-ups (Standard / Deficit)', category: 'Chest' },
   { name: 'Machine Chest Press', category: 'Chest' },
+  { name: 'Iso-Lateral Chest Press', category: 'Chest' },
+  { name: 'Chest Press (Plate Loaded)', category: 'Chest' },
   { name: 'Pec Deck Flys', category: 'Chest' },
   { name: 'Incline Barbell Press', category: 'Chest' },
+  { name: 'Smith Machine Bench Press', category: 'Chest' },
+  { name: 'Smith Machine Incline Press', category: 'Chest' },
   { name: 'Chest Press', category: 'Chest' },
   { name: 'Incline Smith', category: 'Chest' },
-  
+
   // BACK
   { name: 'Lat Pulldown (Wide Grip)', category: 'Back' },
+  { name: 'Lat Pulldown (Close Grip)', category: 'Back' },
+  { name: 'Lat Pulldown (Underhand)', category: 'Back' },
+  { name: 'Single Arm Lat Pulldown', category: 'Back' },
   { name: 'Lat Pullovers', category: 'Back' },
+  { name: 'Cable Pullover', category: 'Back' },
   { name: 'Barbell Rows', category: 'Back' },
+  { name: 'Pendlay Row', category: 'Back' },
+  { name: 'Chest Supported Row', category: 'Back' },
+  { name: 'Iso-Lateral Row', category: 'Back' },
   { name: 'One-Arm Dumbbell Rows', category: 'Back' },
+  { name: 'Meadows Row', category: 'Back' },
   { name: 'Seated Cable Rows (Close Grip)', category: 'Back' },
   { name: 'High-to-Low Cable Row', category: 'Back' },
-   { name: 'High-to-Low Row', category: 'Back' },
+  { name: 'High-to-Low Row', category: 'Back' },
   { name: 'T-Bar Rows', category: 'Back' },
   { name: 'Conventional Deadlift', category: 'Back' },
+  { name: 'Sumo Deadlift', category: 'Back' },
+  { name: 'Trap Bar Deadlift', category: 'Back' },
   { name: 'Hyperextensions (Back Extensions)', category: 'Back' },
+  { name: 'Back Extension (Weighted)', category: 'Back' },
   { name: 'Rack Pulls', category: 'Back' },
   { name: 'Straight-Arm Cable Pulldowns', category: 'Back' },
   { name: 'Seated Row (Wide Grip)', category: 'Back' },
   { name: 'Machine Row Flared elbows', category: 'Back' },
   { name: 'Seated Machine Row Close Grip', category: 'Back' },
   { name: 'Pull-ups (Bodyweight / Weighted)', category: 'Back' },
+  { name: 'Assisted Pull-ups', category: 'Back' },
+
   // SHOULDERS
   { name: 'Overhead Press (Barbell)', category: 'Shoulders' },
+  { name: 'Smith Machine Overhead Press', category: 'Shoulders' },
+  { name: 'Machine Shoulder Press', category: 'Shoulders' },
   { name: 'Seated Dumbbell Shoulder Press', category: 'Shoulders' },
-  { name: 'Lateral Raises (Dumbbell)', category: 'Shoulders' },
-  { name: 'Lateral Raises (Machine)', category: 'Shoulders' },
-  { name: 'Lateral Raises (Cable)', category: 'Shoulders' },
-  { name: 'Front Raises (Dumbbell / Cable)', category: 'Shoulders' },
-  { name: 'Rear Delt Flys (Pec Deck)', category: 'Shoulders' },
+  { name: 'Lateral Raises (Dumbbell)', category: 'Side Delt' },
+  { name: 'Single Arm Dumbbell Lateral Raise', category: 'Side Delt' },
+  { name: 'Lateral Raises (Machine)', category: 'Side Delt' },
+  { name: 'Lateral Raises (Cable)', category: 'Side Delt' },
+  { name: 'Single Arm Cable Lateral Raise', category: 'Side Delt' },
+  { name: 'Front Raises (Dumbbell / Cable)', category: 'Front Delt' },
+  { name: 'Cable Front Raise', category: 'Front Delt' },
+  { name: 'Rear Delt Flys (Pec Deck)', category: 'Rear Delt' },
+  { name: 'Reverse Cable Flys', category: 'Rear Delt' },
+  { name: 'Bent Over Rear Delt Flys', category: 'Rear Delt' },
   { name: 'Arnold Press', category: 'Shoulders' },
-  { name: 'Dumbbell Shrugs', category: 'Shoulders' },
+  { name: 'Dumbbell Shrugs', category: 'Back' },
+  { name: 'Barbell Shrugs', category: 'Back' },
   { name: 'Upright Rows (Barbell / Cable)', category: 'Shoulders' },
-  { name: 'Face Pulls (Rope)', category: 'Shoulders' },
+  { name: 'Face Pulls (Rope)', category: 'Rear Delt' },
   { name: 'Push Press', category: 'Shoulders' },
   { name: 'Shoulder Press', category: 'Shoulders' },
+
   // BICEPS
   { name: 'Barbell Curls', category: 'Biceps' },
+  { name: 'EZ Bar Curls', category: 'Biceps' },
   { name: 'Chin-ups (Bodyweight / Weighted)', category: 'Biceps' },
   { name: 'Dumbbell Curls', category: 'Biceps' },
   { name: 'Seated Dumbbell Curls', category: 'Biceps' },
   { name: 'Hammer Curls', category: 'Biceps' },
+  { name: 'Hammer Curls (Dumbbell)', category: 'Biceps' },
   { name: 'Hammer Curls Cable', category: 'Biceps' },
+  { name: 'Cable Hammer Curls (Rope)', category: 'Biceps' },
   { name: 'Preacher Curls (EZ Bar)', category: 'Biceps' },
+  { name: 'Preacher Curls (Dumbbell)', category: 'Biceps' },
+  { name: 'Single Arm Preacher Curl', category: 'Biceps' },
   { name: 'Preacher Curls (Machine)', category: 'Biceps' },
   { name: 'Concentration Curls', category: 'Biceps' },
   { name: 'Incline Dumbbell Curls', category: 'Biceps' },
@@ -210,55 +245,84 @@ const EXERCISE_DICTIONARY = [
   { name: 'Zottman Curls', category: 'Biceps' },
   { name: 'Preacher Curls', category: 'Biceps' },
   { name: 'Single arm Cable Curls', category: 'Biceps' },
+
   // TRICEPS
   { name: 'Overhead Tricep Extension (Dumbbell)', category: 'Triceps' },
+  { name: 'Overhead Cable Tricep Extension', category: 'Triceps' },
   { name: 'Overhead Tricep Extension', category: 'Triceps' },
+  { name: 'EZ Bar Tricep Extension', category: 'Triceps' },
   { name: 'Tricep Rope Pushdowns', category: 'Triceps' },
   { name: 'Single arm Tricep pushdowns', category: 'Triceps' },
   { name: 'Skull Crushers (EZ Bar)', category: 'Triceps' },
   { name: 'JM-Press', category: 'Triceps' },
   { name: 'Diamond Push-ups', category: 'Triceps' },
+  { name: 'Close Grip Push-ups', category: 'Triceps' },
   { name: 'Cable V-Bar Pushdowns', category: 'Triceps' },
   { name: 'Tricep Dumbbell Kickbacks', category: 'Triceps' },
   { name: 'Bench Dips', category: 'Triceps' },
+  { name: 'Assisted Dips', category: 'Triceps' },
   { name: 'Machine Tricep Pressdown', category: 'Triceps' },
   { name: 'Machine Dips', category: 'Triceps' },
+  { name: 'Dip Machine', category: 'Triceps' },
   { name: 'Close Grip Bench', category: 'Triceps' },
+
   // LEGS
   { name: 'Back Squat (Barbell)', category: 'Legs' },
+  { name: 'Front Squat', category: 'Legs' },
+  { name: 'Smith Machine Squat', category: 'Legs' },
+  { name: 'Hack Squat', category: 'Legs' },
+  { name: 'Pendulum Squat', category: 'Legs' },
+  { name: 'Belt Squat', category: 'Legs' },
+  { name: 'Goblet Squat', category: 'Legs' },
   { name: 'Leg Press', category: 'Legs' },
+  { name: 'Single Leg Press', category: 'Legs' },
   { name: 'Romanian Deadlift (Barbell / Dumbbell)', category: 'Legs' },
+  { name: 'Stiff-Leg Deadlift', category: 'Legs' },
+  { name: 'Good Morning (Barbell)', category: 'Legs' },
   { name: 'Leg Extensions (Machine)', category: 'Legs' },
+  { name: 'Single Leg Extension', category: 'Legs' },
   { name: 'Seated Leg Curl', category: 'Legs' },
   { name: 'Lying Leg Curl', category: 'Legs' },
+  { name: 'Single Leg Curl', category: 'Legs' },
   { name: 'Walking Lunges', category: 'Legs' },
   { name: 'Bulgarian Split Squats', category: 'Legs' },
+  { name: 'Step-ups', category: 'Legs' },
   { name: 'Standing Calf Raises', category: 'Legs' },
+  { name: 'Seated Calf Raise', category: 'Legs' },
+  { name: 'Donkey Calf Raise', category: 'Legs' },
   { name: 'Hip Thrusts (Barbell)', category: 'Legs' },
+  { name: 'Hip Abduction (Machine)', category: 'Glutes' },
+  { name: 'Hip Adduction (Machine)', category: 'Adductors' },
+  { name: 'Glute Kickback (Cable)', category: 'Glutes' },
+
   // ABS / CORE
   { name: 'Plank (Standard / Weighted)', category: 'Core' },
   { name: 'Abdominal Crunches', category: 'Core' },
+  { name: 'Cable Crunch', category: 'Core' },
+  { name: 'Decline Sit-ups', category: 'Core' },
   { name: 'Hanging Leg Raises', category: 'Core' },
+  { name: 'Captain\'s Chair Leg Raise', category: 'Core' },
   { name: 'Russian Twists', category: 'Core' },
   { name: 'Ab Wheel Rollouts', category: 'Core' },
   { name: 'Reverse Crunches', category: 'Core' },
   { name: 'Cable Woodchoppers', category: 'Core' },
+  { name: 'Torso Rotation (Machine)', category: 'Core' },
+  { name: 'Pallof Press', category: 'Core' },
   { name: 'Hanging Knee Raises', category: 'Core' },
   { name: 'Bicycle Crunches', category: 'Core' },
   { name: 'Bird Dog', category: 'Core' },
+  { name: 'Dead Bug', category: 'Core' },
 
   // --- User routine variants / aliases (pics) ---
   { name: 'Incline press', category: 'Chest' },
   { name: 'Incline Press', category: 'Chest' },
   { name: 'Chest Press (Machine)', category: 'Chest' },
-  { name: 'Lateral Raises (Machine)', category: 'Shoulders' },
-  { name: 'Reverse Flys', category: 'Shoulders' },
+  { name: 'Reverse Flys', category: 'Rear Delt' },
   { name: 'Seated Machine Row (close Grip)', category: 'Back' },
   { name: 'Seated Machine Rows (Close Grip)', category: 'Back' },
   { name: 'Machine Row Flared elbow', category: 'Back' },
   { name: 'Single arm Tricep pushdown', category: 'Triceps' },
   { name: 'Precher Curls', category: 'Biceps' },
-  { name: 'Dumbbell Curls', category: 'Biceps' },
   { name: 'Reverse Easybar Curl', category: 'Biceps' },
   { name: 'UWU Curls', category: 'Biceps' },
   { name: 'Single arm UWU curl', category: 'Biceps' },
@@ -372,16 +436,20 @@ const STORAGE_KEYS = {
   CAT: '@kat_tracker_cat_v1',
   MONSTER: '@kat_tracker_monster_v1',
   PR_COINS: '@kat_tracker_pr_coins_v1',
-  UPDATE_LOG_VERSION: '@kat_tracker_update_version_v1'
+  UPDATE_LOG_VERSION: '@kat_tracker_update_version_v1',
+  IMPORT_META: '@kat_tracker_import_meta_v1'
 };
 
+const IMPORT_POPUP_VERSION = '2026-12-20-importer-ranks-v2';
+
 const CURRENT_UPDATE = {
-  id: '2026-12-20-monster-economy-tweak',
-  badge: 'MONSTER BALANCE',
-  title: "Monster Pack Economy Update",
+  id: '2026-12-20-ranks-and-importer-v2',
+  badge: 'RANKS & IMPORT V2',
+  title: "Calibrated Ranks & Smarter Import",
   items: [
-    { icon: 'pricetag-outline', text: 'Monster Energy packs now cost 50 coins each' },
-    { icon: 'cash-outline', text: 'Duplicate card sell values have been cut in half across all rarities' }
+    { icon: 'barbell-outline', text: 'Calibrated single-arm / single-leg (single, einarmig, einbeinig) & Side Delt rank thresholds' },
+    { icon: 'layers-outline', text: 'Expanded exercise library by 50+ lifts with smarter Hevy/Liftoff & EU date/decimal matching' },
+    { icon: 'notifications-outline', text: 'Added a startup summary popup for users with imported workout history' }
   ]
 };
 
@@ -1613,6 +1681,10 @@ export default function App() {
   const [profileVisible, setProfileVisible] = useState(false);
   const [strengthRanksModalVisible, setStrengthRanksModalVisible] = useState(false);
   const [lastImportBanner, setLastImportBanner] = useState('');
+  const [importMeta, setImportMeta] = useState(null);
+  const [importWelcomeVisible, setImportWelcomeVisible] = useState(false);
+  const [importWelcomeData, setImportWelcomeData] = useState(null);
+  const pendingImportWelcomeRef = useRef(false);
   const [restConfirmVisible, setRestConfirmVisible] = useState(false);
   const [updateLogVisible, setUpdateLogVisible] = useState(false);
   const [cat, setCat] = useState(defaultCat());
@@ -1724,6 +1796,7 @@ export default function App() {
         storedMonster,
         storedPrCoins,
         storedUpdateVer,
+        storedImportMeta,
         draft
       ] = await Promise.all([
         AsyncStorage.getItem(STORAGE_KEYS.ROUTINES),
@@ -1745,6 +1818,7 @@ export default function App() {
         AsyncStorage.getItem(STORAGE_KEYS.MONSTER),
         AsyncStorage.getItem(STORAGE_KEYS.PR_COINS),
         AsyncStorage.getItem(STORAGE_KEYS.UPDATE_LOG_VERSION),
+        AsyncStorage.getItem(STORAGE_KEYS.IMPORT_META),
         readActiveWorkoutDraft()
       ]);
 
@@ -1762,7 +1836,8 @@ export default function App() {
           saveData(STORAGE_KEYS.SCHEDULE, { weekStart: currentWeekKey, days: fresh });
         }
       }
-      if (storedHistory) setHistory(JSON.parse(storedHistory));
+      const parsedHistoryObj = storedHistory ? JSON.parse(storedHistory) : {};
+      if (storedHistory) setHistory(parsedHistoryObj);
       if (storedCustomEx) setCustomExercisePool(JSON.parse(storedCustomEx));
       if (storedCustomMuscles) setCustomExerciseMuscles(JSON.parse(storedCustomMuscles));
       const parsedPrs = storedPrs ? JSON.parse(storedPrs) : [];
@@ -1822,10 +1897,62 @@ export default function App() {
 
       const parsedUpdateVer = storedUpdateVer ? JSON.parse(storedUpdateVer) : null;
       const hasExistingUser = !!(storedRoutines || storedHistory || storedPrs || storedCat || storedMonster || parsedUpdateVer);
+      let showingUpdateModal = false;
       if (!hasExistingUser) {
         saveData(STORAGE_KEYS.UPDATE_LOG_VERSION, CURRENT_UPDATE.id);
       } else if (parsedUpdateVer !== CURRENT_UPDATE.id) {
         setUpdateLogVisible(true);
+        showingUpdateModal = true;
+      }
+
+      // Check for imported workout data so returning importers see a clean startup summary popup
+      const parsedImportMeta = storedImportMeta ? JSON.parse(storedImportMeta) : null;
+      if (parsedImportMeta) setImportMeta(parsedImportMeta);
+
+      let importedWorkouts = 0;
+      let importedSets = 0;
+      const importedSources = new Set();
+      const importedExerciseSet = new Set();
+      Object.keys(parsedHistoryObj || {}).forEach((dStr) => {
+        const dayEntry = parsedHistoryObj[dStr];
+        const sessList = !dayEntry ? [] : (Array.isArray(dayEntry) ? dayEntry : [dayEntry]);
+        sessList.forEach((sess) => {
+          if (!sess || !sess.importedFrom) return;
+          importedWorkouts += 1;
+          importedSources.add(String(sess.importedFrom).toUpperCase());
+          (sess.exercises || []).forEach((ex) => {
+            if (ex?.name) importedExerciseSet.add(ex.name);
+            (ex?.sets || []).forEach((st) => {
+              if ((parseFloat(st?.weight) || 0) > 0 || (parseInt(st?.reps, 10) || 0) > 0) {
+                importedSets += 1;
+              }
+            });
+          });
+        });
+      });
+
+      const hasImportedData = importedWorkouts > 0 || (parsedImportMeta?.workoutsCount || 0) > 0;
+      const shouldShowImportPopup =
+        hasImportedData &&
+        (parsedImportMeta?.popupPending === true ||
+          parsedImportMeta?.popupVersion !== IMPORT_POPUP_VERSION);
+
+      if (shouldShowImportPopup) {
+        setImportWelcomeData({
+          importedWorkouts: importedWorkouts || parsedImportMeta?.workoutsCount || 0,
+          importedSets: importedSets || parsedImportMeta?.totalSets || 0,
+          uniqueExercises: importedExerciseSet.size,
+          sourcesLabel:
+            importedSources.size > 0
+              ? Array.from(importedSources).join(' & ')
+              : (parsedImportMeta?.sourceLabel || 'Hevy / Liftoff'),
+          lastAddedExercises: parsedImportMeta?.addedExercises || 0,
+        });
+        if (showingUpdateModal) {
+          pendingImportWelcomeRef.current = true;
+        } else {
+          setImportWelcomeVisible(true);
+        }
       }
 
       if (draft) {
@@ -1882,6 +2009,28 @@ export default function App() {
   const dismissUpdateLog = () => {
     setUpdateLogVisible(false);
     saveData(STORAGE_KEYS.UPDATE_LOG_VERSION, CURRENT_UPDATE.id);
+    if (pendingImportWelcomeRef.current) {
+      pendingImportWelcomeRef.current = false;
+      setImportWelcomeVisible(true);
+    }
+  };
+
+  const dismissImportWelcome = (navigateTo = null) => {
+    setImportWelcomeVisible(false);
+    const nextMeta = {
+      ...(importMeta || {}),
+      popupPending: false,
+      popupVersion: IMPORT_POPUP_VERSION,
+      lastSeenAt: Date.now()
+    };
+    setImportMeta(nextMeta);
+    saveData(STORAGE_KEYS.IMPORT_META, nextMeta);
+    if (navigateTo === 'stats') {
+      setCurrentTab('workout');
+      setTodayPane('stats');
+    } else if (navigateTo === 'profile') {
+      setCurrentTab('profile');
+    }
   };
 
   const handleConfirmRestDay = () => {
@@ -2002,7 +2151,7 @@ export default function App() {
       monsterHoloCollection: monsterState?.holoCollection,
       prs,
       customExerciseMuscles,
-      resolveExerciseCategory
+      resolveExerciseCategory: resolveExerciseCategories
     }),
     [history, sleepLog, weightLog, proteinLog, latestBodyWeight, cat, monsterState, prs, customExerciseMuscles]
   );
@@ -2657,7 +2806,7 @@ export default function App() {
 
     if (!isEditingSavedWorkout) {
       const before = profile;
-      const after = computeProfile(updatedHistory, { sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight, catNamed: !!cat.name, catItems: cat.owned.length, monsterCollection: monsterState?.collection, monsterHoloCollection: monsterState?.holoCollection, prs, customExerciseMuscles, resolveExerciseCategory });
+      const after = computeProfile(updatedHistory, { sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight, catNamed: !!cat.name, catItems: cat.owned.length, monsterCollection: monsterState?.collection, monsterHoloCollection: monsterState?.holoCollection, prs, customExerciseMuscles, resolveExerciseCategory: resolveExerciseCategories });
       let coinsGained = 0;
       for (let lv = before.level + 1; lv <= after.level; lv += 1) coinsGained += coinsForLevel(lv);
       const nextBest = { ...(prCoinBank?.best || { bench: 0, squat: 0, deadlift: 0 }) };
@@ -3012,6 +3161,18 @@ export default function App() {
       setPrCoinBank(nextBank);
       await saveData(STORAGE_KEYS.PR_COINS, nextBank);
     }
+
+    const nextImportMeta = {
+      lastImportedAt: Date.now(),
+      sourceLabel: preview.sourceLabel,
+      workoutsCount: preview.newWorkouts.length,
+      totalSets: preview.totalSets,
+      addedExercises: preview.newCustomExercises.length,
+      popupPending: true,
+      popupVersion: IMPORT_POPUP_VERSION
+    };
+    setImportMeta(nextImportMeta);
+    await saveData(STORAGE_KEYS.IMPORT_META, nextImportMeta);
 
     const bannerMsg = `Imported ${preview.newWorkouts.length} workout${preview.newWorkouts.length === 1 ? '' : 's'} (${preview.totalSets} sets) from ${preview.sourceLabel}. PRs, ranks & heatmaps updated!`;
     setLastImportBanner(bannerMsg);
@@ -6406,6 +6567,176 @@ export default function App() {
                   <Text style={{ color: THEME.text, fontSize: 13, lineHeight: 19, flex: 1 }}>{item.text}</Text>
                 </View>
               ))}
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={importWelcomeVisible} animationType="fade" transparent onRequestClose={() => dismissImportWelcome(null)}>
+        <View style={styles.modalOverlay}>
+          <View
+            style={{
+              backgroundColor: THEME.surface,
+              borderRadius: 20,
+              padding: 20,
+              borderWidth: 1,
+              borderColor: THEME.borderStrong,
+              maxWidth: 380,
+              alignSelf: 'center',
+              width: '100%',
+            }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View
+                style={{
+                  backgroundColor: THEME.accentMuted,
+                  borderRadius: 999,
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  borderWidth: 1,
+                  borderColor: withAlpha(THEME.accent, 0.45),
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+              >
+                <Ionicons name="cloud-done-outline" size={12} color={THEME.accent} />
+                <Text style={{ color: THEME.accent, fontSize: 10, fontWeight: '900', letterSpacing: 0.9 }}>
+                  IMPORTED DATA SYNCED
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => dismissImportWelcome(null)}
+                style={{ padding: 4 }}
+                accessibilityLabel="Close imported history popup"
+              >
+                <Ionicons name="close" size={22} color={THEME.text} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={[styles.modalTitle, { marginTop: 12, fontFamily: FONT_DISPLAY }]}>
+              Your Training History Is Ready
+            </Text>
+            <Text style={[styles.cardMutedText, { marginTop: 4, fontSize: 12.5, lineHeight: 18 }]}>
+              {importWelcomeData?.sourcesLabel
+                ? `Synced from ${importWelcomeData.sourcesLabel}. `
+                : 'Your imported workouts are loaded. '}
+              Unilateral & muscle-group Strength Ranks and exercise matching are calibrated for your lifts.
+            </Text>
+
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
+              <View
+                style={{
+                  flex: 1,
+                  backgroundColor: THEME.surfaceLight,
+                  borderRadius: 12,
+                  paddingVertical: 10,
+                  paddingHorizontal: 8,
+                  borderWidth: 1,
+                  borderColor: THEME.border,
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={[{ color: THEME.text, fontSize: 17, fontWeight: '900', fontFamily: FONT_DISPLAY }, TABULAR_NUMS]}>
+                  {importWelcomeData?.importedWorkouts ?? 0}
+                </Text>
+                <Text style={{ color: THEME.textMuted, fontSize: 10, fontWeight: '700', marginTop: 2, letterSpacing: 0.4 }}>
+                  WORKOUTS
+                </Text>
+              </View>
+              <View
+                style={{
+                  flex: 1,
+                  backgroundColor: THEME.surfaceLight,
+                  borderRadius: 12,
+                  paddingVertical: 10,
+                  paddingHorizontal: 8,
+                  borderWidth: 1,
+                  borderColor: THEME.border,
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={[{ color: THEME.text, fontSize: 17, fontWeight: '900', fontFamily: FONT_DISPLAY }, TABULAR_NUMS]}>
+                  {importWelcomeData?.importedSets ?? 0}
+                </Text>
+                <Text style={{ color: THEME.textMuted, fontSize: 10, fontWeight: '700', marginTop: 2, letterSpacing: 0.4 }}>
+                  SETS
+                </Text>
+              </View>
+              <View
+                style={{
+                  flex: 1,
+                  backgroundColor: THEME.surfaceLight,
+                  borderRadius: 12,
+                  paddingVertical: 10,
+                  paddingHorizontal: 8,
+                  borderWidth: 1,
+                  borderColor: THEME.border,
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={[{ color: THEME.text, fontSize: 17, fontWeight: '900', fontFamily: FONT_DISPLAY }, TABULAR_NUMS]}>
+                  {importWelcomeData?.uniqueExercises ?? 0}
+                </Text>
+                <Text style={{ color: THEME.textMuted, fontSize: 10, fontWeight: '700', marginTop: 2, letterSpacing: 0.4 }}>
+                  EXERCISES
+                </Text>
+              </View>
+            </View>
+
+            {profile?.ranks?.[0] ? (
+              <View
+                style={{
+                  marginTop: 12,
+                  backgroundColor: THEME.surfaceLight,
+                  borderRadius: 12,
+                  padding: 12,
+                  borderWidth: 1,
+                  borderColor: withAlpha(profile.ranks[0].tier?.accent || THEME.accent, 0.35),
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <View style={{ flex: 1, paddingRight: 10 }}>
+                  <Text style={{ color: THEME.textMuted, fontSize: 10, fontWeight: '800', letterSpacing: 0.6 }}>
+                    PEAK STRENGTH RANK
+                  </Text>
+                  <Text style={{ color: THEME.text, fontSize: 13.5, fontWeight: '800', marginTop: 2 }} numberOfLines={1}>
+                    {profile.ranks[0].name}
+                  </Text>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text
+                    style={{
+                      color: profile.ranks[0].tier?.accent || THEME.accent,
+                      fontSize: 12,
+                      fontWeight: '900',
+                      letterSpacing: 0.5,
+                    }}
+                  >
+                    {profile.ranks[0].tier?.name || 'Ranked'}
+                  </Text>
+                  <Text style={[{ color: THEME.textSecondary, fontSize: 11, fontWeight: '700', marginTop: 2 }, TABULAR_NUMS]}>
+                    {profile.ranks[0].bestWeight} kg
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+              <TouchableOpacity
+                onPress={() => dismissImportWelcome('stats')}
+                style={[styles.secondaryOutlineBtn, { flex: 1, paddingVertical: 11, alignItems: 'center' }]}
+              >
+                <Text style={styles.secondaryOutlineBtnText}>View Ranks</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => dismissImportWelcome(null)}
+                style={[styles.primaryButton, { flex: 1, marginTop: 0, paddingVertical: 11, alignItems: 'center' }]}
+              >
+                <Text style={styles.primaryButtonText}>Continue</Text>
+              </TouchableOpacity>
             </View>
           </View>
         </View>
