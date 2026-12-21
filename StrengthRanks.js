@@ -389,13 +389,26 @@ const resolveCategoryThresholds = (categories) => {
   };
 };
 
-export function getThresholdsForExercise(name = '', categoryOrList = null) {
+export function getThresholdsForExercise(name = '', categoryOrList = null, options = {}) {
   const key = normalizeRankKey(name);
-  if (EXERCISE_THRESHOLD_MAP[key]) return EXERCISE_THRESHOLD_MAP[key];
-
   const lower = String(name).toLowerCase();
-  const unilateral = isUnilateralExerciseName(lower);
+  const forceUni = !!options?.forceUnilateral;
+  const unilateral = forceUni || isUnilateralExerciseName(lower);
   const perLimbDumbbell = isInherentlyPerLimbWeight(lower);
+
+  const primaryCat = Array.isArray(categoryOrList) ? categoryOrList[0] : categoryOrList;
+  const isAlreadySmall =
+    perLimbDumbbell ||
+    ALREADY_SMALL_OR_PER_LIMB_GROUPS.has(primaryCat) ||
+    /^(dips|pull-?ups|chin-?ups|push-?ups|plank|glute kickback|face pull|front raise|lateral raise)/i.test(lower);
+
+  if (EXERCISE_THRESHOLD_MAP[key]) {
+    const base = EXERCISE_THRESHOLD_MAP[key];
+    if (forceUni && !isUnilateralExerciseName(lower) && !isAlreadySmall) {
+      return scaleThresholds(base, 0.5);
+    }
+    return base;
+  }
 
   const applyUniIfNeeded = (base, alreadySingle = false) =>
     unilateral && !alreadySingle ? scaleThresholds(base, 0.5) : base;
@@ -544,7 +557,7 @@ const sessionsOf = (history, dateStr) => {
 };
 
 const performedWeightedSets = (sets) =>
-  (sets || []).filter((s) => !s?.warmup && (parseFloat(s.weight) || 0) > 0);
+  (sets || []).filter((s) => !s?.warmup && (parseFloat(String(s.weight ?? 0).replace(',', '.')) || 0) > 0);
 
 /**
  * Computes Liftoff-style ranked exercise list from workout history & saved PRs.
@@ -557,9 +570,9 @@ export function computeExerciseRanks(
   customExerciseMuscles = {},
   resolveCategoryFn = null
 ) {
-  const byKey = {}; // normalizedKey -> { key, name, bestWeight, bestReps, bestDate, category, categories }
+  const byKey = {}; // normalizedKey -> { key, name, bestWeight, bestReps, bestDate, category, categories, isUnilateral }
 
-  const upsert = (rawName, weight, reps, dateStr) => {
+  const upsert = (rawName, weight, reps, dateStr, exIsUnilateral = false) => {
     const cleanName = String(rawName || '').trim();
     if (!cleanName || !(weight > 0)) return;
     const key = normalizeRankKey(cleanName);
@@ -583,10 +596,12 @@ export function computeExerciseRanks(
         bestDate: dateStr || null,
         categories,
         category: categories[0] || null,
+        isUnilateral: !!exIsUnilateral || isUnilateralExerciseName(cleanName),
       };
       return;
     }
 
+    if (exIsUnilateral) existing.isUnilateral = true;
     if (cleanName.length > existing.name.length && existing.name === existing.name.toLowerCase()) {
       existing.name = cleanName;
     }
@@ -603,24 +618,26 @@ export function computeExerciseRanks(
     .forEach((dateStr) => {
       sessionsOf(history, dateStr).forEach((session) => {
         (session?.exercises || []).forEach((ex) => {
+          const exUni = !!ex?.isUnilateral || (ex?.sets || []).some((s) => !!s?.sideLabel);
           performedWeightedSets(ex.sets).forEach((st) => {
-            const w = parseFloat(st.weight) || 0;
-            const r = parseInt(st.reps, 10) || 0;
-            if (w > 0) upsert(ex.name, w, r, dateStr);
+            const w = parseFloat(String(st.weight ?? 0).replace(',', '.')) || 0;
+            const r = parseFloat(String(st.reps ?? 0).replace(',', '.')) || 0;
+            if (w > 0) upsert(ex.name, w, r, dateStr, exUni);
           });
         });
       });
     });
 
   (prs || []).forEach((pr) => {
-    const w = parseFloat(pr?.weight) || 0;
-    if (w > 0) upsert(pr.exercise, w, 1, pr.date || null);
+    const w = parseFloat(String(pr?.weight ?? 0).replace(',', '.')) || 0;
+    if (w > 0) upsert(pr.exercise, w, 1, pr.date || null, !!pr?.isUnilateral);
   });
 
   const ranked = Object.values(byKey).map((entry) => {
     const thresholds = getThresholdsForExercise(
       entry.name,
-      entry.categories?.length ? entry.categories : entry.category
+      entry.categories?.length ? entry.categories : entry.category,
+      { forceUnilateral: !!entry.isUnilateral }
     );
     let tier = -1;
     thresholds.forEach((t, idx) => {
@@ -665,6 +682,11 @@ export function computeExerciseRanks(
 }
 
 // ---------- SVG Metallic Rank Shield Badge ----------
+export function RankShield({ tier = -1, size = 38 }) {
+  const tierIndex = typeof tier === 'number' ? tier : (tier?.tier ?? -1);
+  return <RankShieldBadge tier={tierIndex} size={size} />;
+}
+
 export function RankShieldBadge({ tier = -1, size = 38 }) {
   const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const meta = getTierMeta(tier);

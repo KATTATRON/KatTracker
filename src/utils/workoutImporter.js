@@ -774,7 +774,8 @@ function parseLiftoffJsonPayload(rawText) {
         const rawSets = Array.isArray(ex.sets) ? ex.sets : [];
         const mappedSets = rawSets.map((st) => {
           const { rawWeight, unit } = extractWeightAndUnit(st, exUnit);
-          const reps = parseInt(getRowVal(st, ['reps', 'rep', 'repsCount', 'count']) ?? 0, 10) || 0;
+          const repsParsed = parseLocaleNumber(getRowVal(st, ['reps', 'rep', 'repsCount', 'count']));
+          const reps = Number.isNaN(repsParsed) ? 0 : Math.round(repsParsed * 100) / 100;
           const setDuration = parseDurationSeconds(getRowVal(st, ['duration_seconds', 'durationSeconds', 'duration', 'time']));
           const distance = parseLocaleNumber(getRowVal(st, ['distance_km', 'distance_miles', 'distance']));
           const { warmup, setType } = mapSetType(
@@ -904,7 +905,8 @@ function groupFlatRowsToWorkouts(rows, source, fallbackUnit = 'kg') {
     }
 
     const { rawWeight, unit } = extractWeightAndUnit(row, fallbackUnit);
-    const reps = parseInt(getRowVal(row, ['reps', 'rep', 'reps_completed', 'repsCount', 'wiederholungen']) ?? 0, 10) || 0;
+    const repsParsed = parseLocaleNumber(getRowVal(row, ['reps', 'rep', 'reps_completed', 'repsCount', 'wiederholungen']));
+    const reps = Number.isNaN(repsParsed) ? 0 : Math.round(repsParsed * 100) / 100;
     const setDuration = parseDurationSeconds(getRowVal(row, ['duration_seconds', 'durationSeconds', 'time', 'dauer']));
     const distance = parseLocaleNumber(getRowVal(row, ['distance_km', 'distance_miles', 'distance']));
     const { warmup, setType } = mapSetType(
@@ -1040,7 +1042,8 @@ export function parseWorkoutImport({
         const wNum = Number.isNaN(st.rawWeight) ? 0 : st.rawWeight;
         if (wNum > 0) detectedUnitsSet.add(st.unit || 'kg');
         const convertedWeight = convertWeightUnit(wNum, st.unit || 'kg', targetUnit);
-        let reps = parseInt(st.reps, 10) || 0;
+        const rNum = parseLocaleNumber(st.reps);
+        let reps = Number.isNaN(rNum) ? 0 : Math.round(rNum * 100) / 100;
         const hasDurationOrDistance = (st.setDuration || 0) > 0 || (st.distance || 0) > 0;
         if (convertedWeight <= 0 && reps <= 0 && !hasDurationOrDistance) return;
         // Preserve timed/distance sets (e.g., Plank 60s) with 1 rep marker so the exercise is kept

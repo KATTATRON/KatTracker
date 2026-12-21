@@ -20,9 +20,23 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME, withAlpha, applyTheme, FONT_DISPLAY, FONT_BODY, FONT_MONO, TABULAR_NUMS } from './theme';
 import { computeProfile, rebuildProfileStyles, LevelPill, StreakBadge, MuscleMap, ExerciseMuscleMap, KatSidebarCard, ProfileView, WorkoutCompleteModal, buildSessionSummary, streakMultiplier } from './Profile';
-import { StrengthRanksCard, StrengthRanksModal, rebuildStrengthRankStyles } from './StrengthRanks';
+import { StrengthRanksCard, StrengthRanksModal, rebuildStrengthRankStyles, isUnilateralExerciseName } from './StrengthRanks';
 import { rebuildImportStyles } from './src/components/WorkoutImportCard';
 import { normalizeImportExerciseKey } from './src/utils/workoutImporter';
+import { parseDecimal, sanitizeDecimalInput, formatCommaDecimal, getWorkingSideLabel } from './src/utils/numberFormat';
+import { AuthScreen } from './src/components/AuthScreen';
+import {
+  supabase,
+  isSupabaseConfigured,
+  signOutCloud,
+  fetchCloudBundle,
+  syncFullStateToCloud,
+  buildWorkoutRowsForCloud,
+  updateLiveWorkoutStatusInCloud,
+  mergeLocalAndCloudStates,
+  hasSubstantialLocalData,
+  fetchFriendsAndRequests,
+} from './src/utils/supabaseClient';
 import { defaultCat, sanitizeCat, coinsForLevel, getAutoKatMood, CatMini } from './Cat';
 import { MONSTER_PACK_COST, cardSellPrice, defaultMonsterState, sanitizeMonsterState, MonsterPackModal } from './Monster';
 
@@ -443,15 +457,138 @@ const STORAGE_KEYS = {
 const IMPORT_POPUP_VERSION = '2026-12-20-importer-ranks-v2';
 
 const CURRENT_UPDATE = {
-  id: '2026-12-20-leg-unilateral-ranks-v3',
-  badge: 'RANKS TUNED V3',
-  title: "Re-Balanced Leg & Unilateral Ranks",
+  id: '2026-12-21-patch-2.0-friends-cloud',
+  version: '2.0',
+  badge: 'PATCH 2.0',
+  title: 'Patch 2.0 – Friends & Cloud',
   items: [
-    { icon: 'barbell-outline', text: 'Lowered leg standards across Squats, Leg Press, Hack/Pendulum, Extensions, Curls & Calves to match real gym loads' },
-    { icon: 'fitness-outline', text: 'Expanded unilateral 0.5x scaling for single, einarmig, einbeinig, einseitig, pro Bein/Arm & custom lifts' },
-    { icon: 'layers-outline', text: 'Includes expanded 50+ lift library, EU Hevy/Liftoff import matching, and imported history startup popup' }
+    { icon: 'cloud-done-outline', text: 'Cloud Accounts & Zero-Data-Loss Migration: sign up with username & password only, keep all existing progress, and sync across devices' },
+    { icon: 'people-outline', text: 'Profile Hub (Profile · Kat · Friends): add friends by username, see live "Working out now" status, and inspect friends\' Kat, Monster Binder, PRs, Strength Ranks & workouts' },
+    { icon: 'barbell-outline', text: 'Half-Reps & Auto-Complete Sets: decimal reps (e.g. 5,5) everywhere, instant auto-completion on valid weight + reps, and mid-workout "Switch?" exercise picker' },
+    { icon: 'repeat-outline', text: 'Unilateral 1L/1R Mode & Scrollable Patch Log: auto-detected or toggled 1L/1R sets synced directly with Strength Ranks' }
   ]
 };
+
+const UPDATE_HISTORY = [
+  CURRENT_UPDATE,
+  {
+    id: '1.12',
+    version: '1.12',
+    badge: 'PATCH 1.12',
+    title: 'Leg, Calf & Adductor Rank Rebalance',
+    items: [
+      { icon: 'barbell-outline', text: 'Tuned Pendulum Squat (Mythic 60 kg), Adductors (160 kg), and Calf variations (120–235 kg) + expanded German einbeinig/einseitig scaling' }
+    ]
+  },
+  {
+    id: '1.11',
+    version: '1.11',
+    badge: 'PATCH 1.11',
+    title: 'Calibrated Ranks & Smarter Import',
+    items: [
+      { icon: 'layers-outline', text: 'Expanded exercise library (+50 lifts), EU Hevy/Liftoff decimal/date matching, Side Delt calibration & import startup summary popup' }
+    ]
+  },
+  {
+    id: '1.10',
+    version: '1.10',
+    badge: 'PATCH 1.10',
+    title: 'Monster Pack Economy Update',
+    items: [
+      { icon: 'flash-outline', text: 'Set Monster Pack cost to 50 coins and rebalanced duplicate sell prices' }
+    ]
+  },
+  {
+    id: '1.9',
+    version: '1.9',
+    badge: 'PATCH 1.9',
+    title: 'Hevy & Liftoff Workout Importer',
+    items: [
+      { icon: 'cloud-upload-outline', text: 'Import CSV & JSON workout history with automatic deduplication, custom exercise detection & PR recalculation' }
+    ]
+  },
+  {
+    id: '1.8',
+    version: '1.8',
+    badge: 'PATCH 1.8',
+    title: 'Liftoff-Style Strength Ranks',
+    items: [
+      { icon: 'shield-outline', text: 'Added Top 3 Strength Ranks preview in Today → Stats plus full tier modal (Bronze to Mythic)' }
+    ]
+  },
+  {
+    id: '1.7',
+    version: '1.7',
+    badge: 'PATCH 1.7',
+    title: 'Obsidian UI & Anatomical Muscle Map',
+    items: [
+      { icon: 'color-palette-outline', text: 'Layered obsidian surfaces, thumb-first workout controls, and green/gray anatomical front & back muscle maps' }
+    ]
+  },
+  {
+    id: '1.6',
+    version: '1.6',
+    badge: 'PATCH 1.6',
+    title: 'Live Workout Clock & Exercise Heatmap',
+    items: [
+      { icon: 'time-outline', text: 'Added live workout duration timer while logging and per-exercise target muscle maps below sets' }
+    ]
+  },
+  {
+    id: '1.5',
+    version: '1.5',
+    badge: 'PATCH 1.5',
+    title: 'Achievement Coin Buff',
+    items: [
+      { icon: 'trophy-outline', text: 'Increased achievement coin rewards (25 to 250 coins) and upgraded volume milestone tiers' }
+    ]
+  },
+  {
+    id: '1.4',
+    version: '1.4',
+    badge: 'PATCH 1.4',
+    title: 'Art Rare Monster Cards',
+    items: [
+      { icon: 'sparkles-outline', text: 'Added 6 Art Rare full-art cards, buffed Session Pack pull odds, and added The Full Art achievement' }
+    ]
+  },
+  {
+    id: '1.3',
+    version: '1.3',
+    badge: 'PATCH 1.3',
+    title: 'Monster Pull Rate Rebalance',
+    items: [
+      { icon: 'options-outline', text: 'Tuned Epic (1/10) and Legendary (1/20) pull odds plus added repeatable 100 coin code' }
+    ]
+  },
+  {
+    id: '1.2',
+    version: '1.2',
+    badge: 'PATCH 1.2',
+    title: 'Monster TCG 2.0',
+    items: [
+      { icon: 'albums-outline', text: '3-card packs, Holofoils, 3 Secret Rare Titans, Series 1/2 binder, and Secret tier achievements' }
+    ]
+  },
+  {
+    id: '1.1',
+    version: '1.1',
+    badge: 'PATCH 1.1',
+    title: 'Kat Navigation & Feeding',
+    items: [
+      { icon: 'paw-outline', text: 'Moved companion shortcut into bottom bar with Kat training reactions, daily check-in, and hourly feeding' }
+    ]
+  },
+  {
+    id: '1.0',
+    version: '1.0',
+    badge: 'PATCH 1.0',
+    title: 'Update Log & Monster Collection Badges',
+    items: [
+      { icon: 'newspaper-outline', text: 'Introduced Update Log modal and the first 7 Monster Collection achievements' }
+    ]
+  }
+];
 
 // In-progress (unsaved) workout draft. Written on every change so a reload,
 // tab discard, or app restart never loses typed sets/reps.
@@ -633,8 +770,8 @@ const getSessionWorkingSetsAndVolume = (session) => {
   (session?.exercises || []).forEach((ex) => {
     getWorkingPerformedSets(ex.sets).forEach((s) => {
       sets += 1;
-      const w = parseFloat(s.weight) || 0;
-      const r = parseInt(s.reps, 10) || 0;
+      const w = parseDecimal(s.weight, 0);
+      const r = parseDecimal(s.reps, 0);
       volume += w * r;
     });
   });
@@ -697,8 +834,8 @@ const buildEmptySets = (count) =>
 /** Only sets with entered weight > 0 and/or reps > 0 count as work done */
 const isSetPerformed = (set) => {
   if (!set) return false;
-  const weight = parseFloat(set.weight);
-  const reps = parseInt(set.reps, 10);
+  const weight = parseDecimal(set.weight, NaN);
+  const reps = parseDecimal(set.reps, NaN);
   const hasWeight = !Number.isNaN(weight) && weight > 0;
   const hasReps = !Number.isNaN(reps) && reps > 0;
   return hasWeight || hasReps;
@@ -754,8 +891,8 @@ const getBestSetFromSets = (sets) => {
   if (performed.length === 0) return null;
   let best = null;
   performed.forEach((set) => {
-    const weight = parseFloat(set.weight) || 0;
-    const reps = parseInt(set.reps, 10) || 0;
+    const weight = parseDecimal(set.weight, 0);
+    const reps = parseDecimal(set.reps, 0);
     if (!best) {
       best = { weight, reps };
       return;
@@ -785,7 +922,7 @@ const buildExerciseProgressSeries = (historyObj, exerciseName, limit = 12) => {
         const best = getBestSetFromSets(performedSets);
         if (!best) return;
         const volume = performedSets.reduce(
-          (sum, s) => sum + ((parseFloat(s.weight) || 0) * (parseInt(s.reps, 10) || 0)),
+          (sum, s) => sum + (parseDecimal(s.weight, 0) * parseDecimal(s.reps, 0)),
           0
         );
         points.push({
@@ -813,14 +950,14 @@ const haptic = (pattern = 10) => {
 
 // Epley estimated one-rep max
 const calcE1RM = (weight, reps) => {
-  const w = parseFloat(weight) || 0;
-  const r = parseInt(reps, 10) || 0;
+  const w = parseDecimal(weight, 0);
+  const r = parseDecimal(reps, 0);
   if (w <= 0 || r <= 0) return 0;
   return r === 1 ? w : w * (1 + r / 30);
 };
 
 const roundTo = (n, step = 0.5) => Math.round(n / step) * step;
-const fmtKg = (n) => (Math.round(n * 10) / 10).toString();
+const fmtKg = (n) => formatCommaDecimal(n, 2);
 
 // Best weight + best e1RM ever logged for an exercise (null when no history)
 const getExerciseRecords = (historyObj, exerciseName) => {
@@ -833,7 +970,7 @@ const getExerciseRecords = (historyObj, exerciseName) => {
       (session.exercises || []).forEach((ex) => {
         if ((ex.name || '').toLowerCase() !== key) return;
         getWorkingPerformedSets(ex.sets).forEach((set) => {
-          const w = parseFloat(set.weight) || 0;
+          const w = parseDecimal(set.weight, 0);
           maxWeight = Math.max(maxWeight, w);
           e1rm = Math.max(e1rm, calcE1RM(set.weight, set.reps));
         });
@@ -854,8 +991,8 @@ const matchBig3Lift = (name = '') => {
 
 const isNewRecord = (set, records) => {
   if (!records || set?.warmup) return false;
-  const w = parseFloat(set?.weight) || 0;
-  const r = parseInt(set?.reps, 10) || 0;
+  const w = parseDecimal(set?.weight, 0);
+  const r = parseDecimal(set?.reps, 0);
   if (w <= 0 || r <= 0) return false;
   return w > records.maxWeight || calcE1RM(w, r) > records.e1rm + 0.01;
 };
@@ -863,18 +1000,18 @@ const isNewRecord = (set, records) => {
 // Progressive overload: per-set target based on the matching set from last session
 const getOverloadSuggestion = (pastSets, workingIndex = 0) => {
   const working = (pastSets || []).filter(
-    (s) => !s?.warmup && ((parseFloat(s?.weight) > 0) || (parseInt(s?.reps, 10) > 0))
+    (s) => !s?.warmup && ((parseDecimal(s?.weight, 0) > 0) || (parseDecimal(s?.reps, 0) > 0))
   );
   if (working.length === 0) return null;
   const ref = working[workingIndex] || working[working.length - 1];
-  const weight = parseFloat(ref.weight) || 0;
-  const reps = parseInt(ref.reps, 10) || 0;
+  const weight = parseDecimal(ref.weight, 0);
+  const reps = parseDecimal(ref.reps, 0);
   if (weight <= 0 || reps <= 0) return null;
   if (reps >= 10) {
     const inc = weight >= 20 ? 2.5 : 1;
     return { weight: weight + inc, reps: 8, kind: 'weight' };
   }
-  return { weight, reps: reps + 1, kind: 'reps' };
+  return { weight, reps: Math.round((reps + 1) * 10) / 10, kind: 'reps' };
 };
 
 const getWeeklyStats = (historyObj, weeks = 8) => {
@@ -897,7 +1034,7 @@ const getWeeklyStats = (historyObj, weeks = 8) => {
     sessions.forEach((session) => {
       (session.exercises || []).forEach((ex) => {
         getPerformedSets(ex.sets).forEach((set) => {
-          buckets[idx].volume += (parseFloat(set.weight) || 0) * (parseInt(set.reps, 10) || 0);
+          buckets[idx].volume += parseDecimal(set.weight, 0) * parseDecimal(set.reps, 0);
         });
       });
     });
@@ -1000,6 +1137,9 @@ function ExerciseSetLogger({
   exercise,
   sets,
   pastSets,
+  isUnilateral = false,
+  onToggleUnilateral,
+  onSwitchExercise,
   onUpdateCell,
   onToggleDone,
   onToggleWarmup,
@@ -1052,7 +1192,7 @@ function ExerciseSetLogger({
     if (!suggestion || !targetSet) return;
     haptic(15);
     onUpdateCell(exercise.id, targetSet.index, 'weight', fmtKg(suggestion.weight));
-    onUpdateCell(exercise.id, targetSet.index, 'reps', String(suggestion.reps));
+    onUpdateCell(exercise.id, targetSet.index, 'reps', formatCommaDecimal(suggestion.reps, 2));
   };
 
   const handleToggle = (setIndex) => {
@@ -1068,13 +1208,13 @@ function ExerciseSetLogger({
     onToggleDone(exercise.id, setIndex);
   };
 
-  let workingSetNum = 0;
+  let workingSetIdx = 0;
 
   return (
     <View style={styles.exerciseLogBlock}>
-      {/* Exercise Header */}
+      {/* Exercise Header + Unilateral 1L/1R Toggle */}
       <View style={styles.exHeaderBlock}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, marginRight: 8 }}>
           <Text style={styles.exerciseLogName}>{exercise.name}</Text>
           {rawMuscles.length > 0 ? (
             <View style={styles.exMuscleTagRow}>
@@ -1086,15 +1226,43 @@ function ExerciseSetLogger({
             </View>
           ) : null}
         </View>
+
+        {onToggleUnilateral ? (
+          <TouchableOpacity
+            onPress={() => {
+              haptic(8);
+              onToggleUnilateral(exercise.id, !isUnilateral);
+            }}
+            activeOpacity={0.8}
+            style={[styles.uniTogglePill, isUnilateral && styles.uniTogglePillActive]}
+            accessibilityLabel="Toggle unilateral 1L/1R mode"
+          >
+            <Ionicons
+              name="repeat-outline"
+              size={13}
+              color={isUnilateral ? '#FFF' : THEME.textMuted}
+              style={{ marginRight: 4 }}
+            />
+            <Text style={[styles.uniToggleText, isUnilateral && styles.uniToggleTextActive]}>
+              1L/1R
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {pastSets ? (
         <Text style={styles.prevHint}>
           Last session:{' '}
-          {pastSets.map((s) => `${s.warmup ? 'W ' : ''}${s.weight || 0}×${s.reps || 0}${s.rir != null ? ` (${s.rir} RIR)` : ''}`).join(' · ')}
+          {pastSets
+            .map((s) => `${s.warmup ? 'W ' : s.sideLabel ? `${s.sideLabel} ` : ''}${formatCommaDecimal(s.weight || 0, 2)}×${formatCommaDecimal(s.reps || 0, 2)}${s.rir != null ? ` (${s.rir} RIR)` : ''}`)
+            .join(' · ')}
         </Text>
       ) : (
-        <Text style={styles.prevHint}>First time logging — enter your baseline weight & reps</Text>
+        <Text style={styles.prevHint}>
+          {isUnilateral
+            ? 'Unilateral 1L/1R active — log weight & reps per side (half-reps supported)'
+            : 'First time logging — enter weight & reps (auto-completes set)'}
+        </Text>
       )}
 
       {suggestion && targetSet ? (
@@ -1102,8 +1270,8 @@ function ExerciseSetLogger({
           <Ionicons name="trending-up" size={14} color={THEME.accentAlt} />
           <Text style={styles.overloadChipText}>
             {suggestion.kind === 'weight'
-              ? `Set ${targetSet.workingPos + 1} · Level up: ${fmtKg(suggestion.weight)} kg × ${suggestion.reps}`
-              : `Set ${targetSet.workingPos + 1} · Beat last time: ${fmtKg(suggestion.weight)} kg × ${suggestion.reps}`}
+              ? `Set ${getWorkingSideLabel(targetSet.workingPos, isUnilateral)} · Level up: ${fmtKg(suggestion.weight)} kg × ${formatCommaDecimal(suggestion.reps, 2)}`
+              : `Set ${getWorkingSideLabel(targetSet.workingPos, isUnilateral)} · Beat last time: ${fmtKg(suggestion.weight)} kg × ${formatCommaDecimal(suggestion.reps, 2)}`}
           </Text>
           <Text style={styles.overloadChipAction}>TAP TO FILL</Text>
         </TouchableOpacity>
@@ -1115,7 +1283,7 @@ function ExerciseSetLogger({
       {/* Column headers */}
       {isWide ? (
         <View style={styles.desktopTableHeader}>
-          <Text style={[styles.columnLabel, { width: 44, textAlign: 'left' }]}>SET</Text>
+          <Text style={[styles.columnLabel, { width: 48, textAlign: 'left' }]}>SET</Text>
           <Text style={[styles.columnLabel, { width: 76, textAlign: 'left' }]}>TYPE</Text>
           <Text style={[styles.columnLabel, { width: 96, textAlign: 'left' }]}>PREVIOUS</Text>
           <Text style={[styles.columnLabel, { flex: 1, marginRight: 8 }]}>KG</Text>
@@ -1125,7 +1293,7 @@ function ExerciseSetLogger({
         </View>
       ) : (
         <View style={[styles.logMetricsRowHeader, { marginBottom: 8, marginTop: 12, paddingHorizontal: 4 }]}>
-          <Text style={[styles.columnLabel, { width: 42, textAlign: 'center' }]}>SET</Text>
+          <Text style={[styles.columnLabel, { width: 44, textAlign: 'center' }]}>SET</Text>
           <Text style={[styles.columnLabel, { flex: 1, marginHorizontal: 6 }]}>KG</Text>
           <Text style={[styles.columnLabel, { flex: 1, marginRight: 6 }]}>REPS</Text>
           <Text style={[styles.columnLabel, { width: 44, marginRight: 6 }]}>RIR</Text>
@@ -1139,11 +1307,12 @@ function ExerciseSetLogger({
         const isSetDone = !!st.done;
         const isWarmup = !!st.warmup;
         const rirVal = st.rir;
-        if (!isWarmup) workingSetNum += 1;
-        const setBadgeLabel = isWarmup ? 'W' : String(workingSetNum);
+        const currentWorkingIdx = workingSetIdx;
+        if (!isWarmup) workingSetIdx += 1;
+        const setBadgeLabel = isWarmup ? 'W' : getWorkingSideLabel(currentWorkingIdx, isUnilateral);
         const past = pastSets?.[setIndex];
-        const kgPlaceholder = past?.weight != null && String(past.weight) !== '' ? fmtKg(past.weight) : '0.0';
-        const repsPlaceholder = past?.reps != null && String(past.reps) !== '' ? String(past.reps) : '0';
+        const kgPlaceholder = past?.weight != null && String(past.weight) !== '' ? fmtKg(past.weight) : '0,0';
+        const repsPlaceholder = past?.reps != null && String(past.reps) !== '' ? formatCommaDecimal(past.reps, 2) : '0';
         const isPR = isSetDone && !isWarmup && isNewRecord(st, records);
 
         if (isWide) {
@@ -1155,7 +1324,7 @@ function ExerciseSetLogger({
                 isSetDone && styles.setRowCompleted
               ]}
             >
-              <View style={{ width: 44, justifyContent: 'center' }}>
+              <View style={{ width: 48, justifyContent: 'center' }}>
                 <View style={[styles.setNumBadge, isWarmup && styles.setNumBadgeWarmup, isSetDone && styles.setNumBadgeDone]}>
                   <Text style={[styles.setNumText, isWarmup && { color: THEME.warning }, isSetDone && { color: THEME.success }]}>
                     {setBadgeLabel}
@@ -1175,32 +1344,32 @@ function ExerciseSetLogger({
 
               <View style={{ width: 96, justifyContent: 'center', paddingRight: 6 }}>
                 <Text style={styles.desktopPrevColText} numberOfLines={1}>
-                  {past ? `${fmtKg(past.weight)}×${past.reps || 0}` : '—'}
+                  {past ? `${fmtKg(past.weight)}×${formatCommaDecimal(past.reps || 0, 2)}` : '—'}
                 </Text>
               </View>
 
               <View style={{ flex: 1, marginRight: 8 }}>
                 <TextInput
-                  style={[styles.logInputCompact, isSetDone && styles.logInputDisabled]}
+                  style={[styles.logInputCompact, isSetDone && styles.logInputCompletedTint]}
                   placeholder={kgPlaceholder}
                   placeholderTextColor={THEME.textDim}
                   keyboardType="decimal-pad"
                   inputMode="decimal"
-                  editable={!isSetDone}
-                  value={st.weight || ''}
+                  editable
+                  value={st.weight ?? ''}
                   onChangeText={(val) => onUpdateCell(exercise.id, setIndex, 'weight', val)}
                 />
               </View>
 
               <View style={{ flex: 1, marginRight: 8 }}>
                 <TextInput
-                  style={[styles.logInputCompact, isSetDone && styles.logInputDisabled]}
+                  style={[styles.logInputCompact, isSetDone && styles.logInputCompletedTint]}
                   placeholder={repsPlaceholder}
                   placeholderTextColor={THEME.textDim}
-                  keyboardType="numeric"
-                  inputMode="numeric"
-                  editable={!isSetDone}
-                  value={st.reps || ''}
+                  keyboardType="decimal-pad"
+                  inputMode="decimal"
+                  editable
+                  value={st.reps ?? ''}
                   onChangeText={(val) => onUpdateCell(exercise.id, setIndex, 'reps', val)}
                 />
               </View>
@@ -1264,26 +1433,26 @@ function ExerciseSetLogger({
 
               <View style={{ flex: 1, marginLeft: 8, marginRight: 6 }}>
                 <TextInput
-                  style={[styles.logInputCompact, isSetDone && styles.logInputDisabled]}
+                  style={[styles.logInputCompact, isSetDone && styles.logInputCompletedTint]}
                   placeholder={kgPlaceholder}
                   placeholderTextColor={THEME.textDim}
                   keyboardType="decimal-pad"
                   inputMode="decimal"
-                  editable={!isSetDone}
-                  value={st.weight || ''}
+                  editable
+                  value={st.weight ?? ''}
                   onChangeText={(val) => onUpdateCell(exercise.id, setIndex, 'weight', val)}
                 />
               </View>
 
               <View style={{ flex: 1, marginRight: 6 }}>
                 <TextInput
-                  style={[styles.logInputCompact, isSetDone && styles.logInputDisabled]}
+                  style={[styles.logInputCompact, isSetDone && styles.logInputCompletedTint]}
                   placeholder={repsPlaceholder}
                   placeholderTextColor={THEME.textDim}
-                  keyboardType="numeric"
-                  inputMode="numeric"
-                  editable={!isSetDone}
-                  value={st.reps || ''}
+                  keyboardType="decimal-pad"
+                  inputMode="decimal"
+                  editable
+                  value={st.reps ?? ''}
                   onChangeText={(val) => onUpdateCell(exercise.id, setIndex, 'reps', val)}
                 />
               </View>
@@ -1317,7 +1486,7 @@ function ExerciseSetLogger({
             {(past || isPR || isWarmup) ? (
               <View style={styles.mobileSetSubRow}>
                 <Text style={styles.prevSetLine}>
-                  {past ? `Prev: ${fmtKg(past.weight)} kg × ${past.reps || 0}` : ''}
+                  {past ? `Prev: ${fmtKg(past.weight)} kg × ${formatCommaDecimal(past.reps || 0, 2)}` : ''}
                 </Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   {isPR ? <View style={[styles.prBadge, { marginRight: 6 }]}><Text style={styles.prBadgeText}>PR</Text></View> : null}
@@ -1350,6 +1519,19 @@ function ExerciseSetLogger({
           </TouchableOpacity>
         ) : null}
       </View>
+
+      {/* Mid-workout Switch Exercise button directly below tracking sets */}
+      {onSwitchExercise ? (
+        <TouchableOpacity
+          style={styles.switchExBtn}
+          onPress={() => { haptic(8); onSwitchExercise(exercise); }}
+          activeOpacity={0.8}
+          accessibilityLabel={`Switch ${exercise.name}`}
+        >
+          <Ionicons name="swap-horizontal-outline" size={15} color={THEME.accent} style={{ marginRight: 6 }} />
+          <Text style={styles.switchExBtnText}>Switch?</Text>
+        </TouchableOpacity>
+      ) : null}
 
       {!isWide ? (
         <ExerciseMuscleMap compact muscles={parentMuscles} labels={rawMuscles} accentColor={THEME.success} />
@@ -1698,6 +1880,29 @@ export default function App() {
   const [completeData, setCompleteData] = useState(null);
   const [weeklyGoal, setWeeklyGoal] = useState(4);
 
+  // Patch 2.0: Cloud Auth, Sync, Profile/Kat/Friends & Live Workout Mode state
+  const [authUser, setAuthUser] = useState(null);
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
+  const [cloudProfile, setCloudProfile] = useState(null);
+  const [syncStatus, setSyncStatus] = useState('idle');
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
+  const [profileSubTab, setProfileSubTab] = useState('profile');
+  const [friends, setFriends] = useState([]);
+  const [incomingRequests, setIncomingRequests] = useState([]);
+  const [outgoingRequests, setOutgoingRequests] = useState([]);
+  const [loadingFriends, setLoadingFriends] = useState(false);
+
+  const [unilateralOverrides, setUnilateralOverrides] = useState({});
+  const [sessionExerciseSwaps, setSessionExerciseSwaps] = useState({});
+  const [switchExModalVisible, setSwitchExModalVisible] = useState(false);
+  const [switchExTarget, setSwitchExTarget] = useState(null);
+  const [switchExSearch, setSwitchExSearch] = useState('');
+
+  const cloudHydratedRef = useRef(false);
+  const lastLoadedUserIdRef = useRef(null);
+  const syncTimerRef = useRef(null);
+  const lastLiveStatusRef = useRef(null);
+
   // Rest timer
   useEffect(() => {
     if (!timerActive) return undefined;
@@ -1732,6 +1937,40 @@ export default function App() {
     AsyncStorage.getItem('@kat_tracker_weekly_goal_v1')
       .then((v) => { const n = parseInt(v, 10); if (n >= 1 && n <= 7) setWeeklyGoal(n); })
       .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) {
+      setAuthReady(true);
+      return undefined;
+    }
+    let mounted = true;
+    supabase.auth.getSession()
+      .then(({ data }) => {
+        if (!mounted) return;
+        setAuthUser(data?.session?.user || null);
+        setAuthReady(true);
+      })
+      .catch(() => {
+        if (mounted) setAuthReady(true);
+      });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return;
+      const nextUser = session?.user || null;
+      setAuthUser(nextUser);
+      if (!nextUser) {
+        cloudHydratedRef.current = false;
+        lastLoadedUserIdRef.current = null;
+        setCloudProfile(null);
+        setFriends([]);
+        setIncomingRequests([]);
+        setOutgoingRequests([]);
+      }
+    });
+    return () => {
+      mounted = false;
+      sub?.subscription?.unsubscribe?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -1770,7 +2009,7 @@ export default function App() {
     setPrBanner({
       id: Date.now(),
       title: 'NEW PR!',
-      sub: `${name} · ${set.weight} kg × ${set.reps} (est. 1RM ${fmtKg(calcE1RM(set.weight, set.reps))} kg)`
+      sub: `${name} · ${formatCommaDecimal(set.weight, 2)} kg × ${formatCommaDecimal(set.reps, 2)} (est. 1RM ${fmtKg(calcE1RM(set.weight, set.reps))} kg)`
     });
   };
 
@@ -1923,7 +2162,7 @@ export default function App() {
           (sess.exercises || []).forEach((ex) => {
             if (ex?.name) importedExerciseSet.add(ex.name);
             (ex?.sets || []).forEach((st) => {
-              if ((parseFloat(st?.weight) || 0) > 0 || (parseInt(st?.reps, 10) || 0) > 0) {
+              if ((parseDecimal(st?.weight, 0) > 0) || (parseDecimal(st?.reps, 0) > 0)) {
                 importedSets += 1;
               }
             });
@@ -1968,6 +2207,8 @@ export default function App() {
         setEditingSessionIndex(draft.editingSessionIndex ?? null);
         setEditingHistoryDate(draft.editingHistoryDate ?? null);
         setWorkoutNote(draft.workoutNote || '');
+        setUnilateralOverrides(draft.unilateralOverrides && typeof draft.unilateralOverrides === 'object' ? draft.unilateralOverrides : {});
+        setSessionExerciseSwaps(draft.sessionExerciseSwaps && typeof draft.sessionExerciseSwaps === 'object' ? draft.sessionExerciseSwaps : {});
         if (draft.workoutStartedAt) {
           // Clock is timestamp-based, so it resumes with the real elapsed time
           setWorkoutStartedAt(draft.workoutStartedAt);
@@ -1987,6 +2228,343 @@ export default function App() {
       await AsyncStorage.setItem(key, JSON.stringify(data));
     } catch (e) {
       Alert.alert('Save Error', 'Could not save. Please try again.');
+    }
+  };
+
+  const buildFullStateSnapshot = () => ({
+    routines,
+    schedule,
+    scheduleWeekStart,
+    history,
+    customExercisePool,
+    customExerciseMuscles,
+    prs,
+    recoveryWindows,
+    supplements,
+    supplementLog,
+    sleepLog,
+    weightLog,
+    proteinGoal,
+    proteinLog,
+    monthlyPhotos,
+    photoPromptMonth,
+    cat,
+    monsterState,
+    prCoinBank,
+    weeklyGoal,
+    importMeta,
+  });
+
+  const applyFullStateSnapshot = async (snap) => {
+    if (!snap || typeof snap !== 'object') return;
+    if (Array.isArray(snap.routines)) {
+      setRoutines(snap.routines);
+      await saveData(STORAGE_KEYS.ROUTINES, snap.routines);
+    }
+    if (snap.schedule) {
+      const wk = snap.scheduleWeekStart || getLocalDateString(getWeekStartDate());
+      const mergedSched = { ...emptyWeekSchedule(), ...snap.schedule };
+      setSchedule(mergedSched);
+      setScheduleWeekStart(wk);
+      await saveData(STORAGE_KEYS.SCHEDULE, { weekStart: wk, days: mergedSched });
+    }
+    if (snap.history) {
+      setHistory(snap.history);
+      await saveData(STORAGE_KEYS.HISTORY, snap.history);
+    }
+    if (Array.isArray(snap.customExercisePool)) {
+      setCustomExercisePool(snap.customExercisePool);
+      await saveData(STORAGE_KEYS.CUSTOM_EX_POOL, snap.customExercisePool);
+    }
+    if (snap.customExerciseMuscles) {
+      setCustomExerciseMuscles(snap.customExerciseMuscles);
+      await saveData(STORAGE_KEYS.CUSTOM_EX_MUSCLES, snap.customExerciseMuscles);
+    }
+    if (Array.isArray(snap.prs)) {
+      setPrs(snap.prs);
+      await saveData(STORAGE_KEYS.PRS, snap.prs);
+    }
+    if (snap.recoveryWindows) {
+      const rw = { ...DEFAULT_RECOVERY_HOURS, ...snap.recoveryWindows };
+      setRecoveryWindows(rw);
+      await saveData(STORAGE_KEYS.RECOVERY_WINDOWS, rw);
+    }
+    if (Array.isArray(snap.supplements)) {
+      setSupplements(snap.supplements);
+      await saveData(STORAGE_KEYS.SUPPLEMENTS, snap.supplements);
+    }
+    if (snap.supplementLog) {
+      setSupplementLog(snap.supplementLog);
+      await saveData(STORAGE_KEYS.SUPPLEMENT_LOG, snap.supplementLog);
+    }
+    if (snap.sleepLog) {
+      setSleepLog(snap.sleepLog);
+      await saveData(STORAGE_KEYS.SLEEP_LOG, snap.sleepLog);
+    }
+    if (snap.weightLog) {
+      setWeightLog(snap.weightLog);
+      await saveData(STORAGE_KEYS.WEIGHT_LOG, snap.weightLog);
+    }
+    if (snap.proteinGoal) {
+      setProteinGoal(snap.proteinGoal);
+      await saveData(STORAGE_KEYS.PROTEIN_GOAL, snap.proteinGoal);
+    }
+    if (snap.proteinLog) {
+      setProteinLog(snap.proteinLog);
+      await saveData(STORAGE_KEYS.PROTEIN_LOG, snap.proteinLog);
+    }
+    if (snap.monthlyPhotos) {
+      setMonthlyPhotos(snap.monthlyPhotos);
+      await saveData(STORAGE_KEYS.MONTHLY_PHOTOS, snap.monthlyPhotos);
+    }
+    if (snap.photoPromptMonth) {
+      setPhotoPromptMonth(snap.photoPromptMonth);
+      await saveData(STORAGE_KEYS.PHOTO_PROMPT_MONTH, snap.photoPromptMonth);
+    }
+    if (snap.cat) {
+      const cleanCat = sanitizeCat(snap.cat);
+      setCat(cleanCat);
+      await saveData(STORAGE_KEYS.CAT, cleanCat);
+    }
+    if (snap.monsterState) {
+      const cleanMonster = sanitizeMonsterState(snap.monsterState);
+      setMonsterState(cleanMonster);
+      await saveData(STORAGE_KEYS.MONSTER, cleanMonster);
+    }
+    if (snap.prCoinBank) {
+      setPrCoinBank(snap.prCoinBank);
+      await saveData(STORAGE_KEYS.PR_COINS, snap.prCoinBank);
+    }
+    if (snap.weeklyGoal >= 1 && snap.weeklyGoal <= 7) {
+      setWeeklyGoal(snap.weeklyGoal);
+      AsyncStorage.setItem('@kat_tracker_weekly_goal_v1', String(snap.weeklyGoal)).catch(() => {});
+    }
+    if (snap.importMeta) {
+      setImportMeta(snap.importMeta);
+      await saveData(STORAGE_KEYS.IMPORT_META, snap.importMeta);
+    }
+  };
+
+  const getLatestWorkoutIso = (historyObj = {}) => {
+    let latestMs = 0;
+    Object.keys(historyObj || {}).forEach((dStr) => {
+      getSessionsForDate(historyObj, dStr).forEach((s) => {
+        if (!s || sessionIsRest(s)) return;
+        const ts = s.startedAt || s.timestamp || Date.parse(`${dStr}T12:00:00Z`) || 0;
+        if (ts > latestMs) latestMs = ts;
+      });
+    });
+    return latestMs > 0 ? new Date(latestMs).toISOString() : null;
+  };
+
+  const refreshFriendsState = useCallback(async () => {
+    if (!isSupabaseConfigured || !authUser?.id) return;
+    setLoadingFriends(true);
+    try {
+      const res = await fetchFriendsAndRequests(authUser.id);
+      setFriends(res.friends || []);
+      setIncomingRequests(res.incoming || []);
+      setOutgoingRequests(res.outgoing || []);
+    } catch (e) {
+      // ignore transient network errors
+    } finally {
+      setLoadingFriends(false);
+    }
+  }, [authUser?.id]);
+
+  const isCurrentlyWorkingOut = isGymDayChecked || isSpontaneousMode || !!workoutStartedAt;
+
+  const runCloudSyncWithState = async (userObj, usernameVal, stateSnap) => {
+    if (!isSupabaseConfigured || !userObj?.id) return;
+    setSyncStatus('syncing');
+    try {
+      const snapWeights = Object.values(stateSnap.weightLog || {});
+      const latestBW = snapWeights.length ? snapWeights[snapWeights.length - 1] : null;
+      const computedProf = computeProfile(stateSnap.history, {
+        sleepLog: stateSnap.sleepLog,
+        weightLog: stateSnap.weightLog,
+        proteinLog: stateSnap.proteinLog,
+        bodyWeight: latestBW,
+        catNamed: !!stateSnap.cat?.name,
+        catItems: (stateSnap.cat?.owned || []).length,
+        monsterCollection: stateSnap.monsterState?.collection,
+        monsterHoloCollection: stateSnap.monsterState?.holoCollection,
+        prs: stateSnap.prs,
+        customExerciseMuscles: stateSnap.customExerciseMuscles,
+        resolveExerciseCategory: resolveExerciseCategories,
+      });
+      const workoutRows = buildWorkoutRowsForCloud(userObj.id, stateSnap.history);
+      await syncFullStateToCloud({
+        userId: userObj.id,
+        username: usernameVal,
+        fullState: stateSnap,
+        profileSummary: computedProf,
+        workoutRows,
+        liveStatus: {
+          isWorkingOut: isCurrentlyWorkingOut,
+          lastWorkoutAt: getLatestWorkoutIso(stateSnap.history),
+          currentWorkoutStartedAt:
+            isCurrentlyWorkingOut && workoutStartedAt ? new Date(workoutStartedAt).toISOString() : null,
+        },
+      });
+      setSyncStatus('synced');
+      setLastSyncedAt(Date.now());
+    } catch (e) {
+      setSyncStatus('error');
+    }
+  };
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !authReady || loading || !authUser?.id) return;
+    if (lastLoadedUserIdRef.current === authUser.id) return;
+    lastLoadedUserIdRef.current = authUser.id;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const localSnap = buildFullStateSnapshot();
+        const bundle = await fetchCloudBundle(authUser.id);
+        if (cancelled) return;
+
+        const cloudProf = bundle?.profileRow || null;
+        if (cloudProf) setCloudProfile(cloudProf);
+
+        const resolvedUsername =
+          cloudProf?.username ||
+          authUser.user_metadata?.username ||
+          String(authUser.email || '').split('@')[0] ||
+          'lifter';
+
+        const ownerKey = '@kat_tracker_owner_user_id';
+        const storedOwnerId = await AsyncStorage.getItem(ownerKey);
+        const migratedFlagKey = `@kat_tracker_cloud_migrated_${authUser.id}`;
+
+        const cloudState = bundle?.userDataRow?.state || null;
+        const isDifferentUserCache = Boolean(storedOwnerId && storedOwnerId !== authUser.id);
+        let finalSnap = isDifferentUserCache ? {
+          routines: [],
+          schedule: emptyWeekSchedule(),
+          scheduleWeekStart: getLocalDateString(getWeekStartDate()),
+          history: {},
+          customExercisePool: [],
+          customExerciseMuscles: {},
+          prs: [],
+          recoveryWindows: DEFAULT_RECOVERY_HOURS,
+          supplements: [],
+          supplementLog: {},
+          sleepLog: {},
+          weightLog: {},
+          proteinGoal: DEFAULT_PROTEIN_GOAL,
+          proteinLog: {},
+          monthlyPhotos: {},
+          photoPromptMonth: null,
+          cat: defaultCat(),
+          monsterState: defaultMonsterState(),
+          prCoinBank: { best: { bench: 0, squat: 0, deadlift: 0 }, coins: 0 },
+          weeklyGoal: 4,
+          importMeta: null,
+        } : localSnap;
+
+        if (cloudState && Object.keys(cloudState).length > 0) {
+          if (isDifferentUserCache) {
+            finalSnap = cloudState;
+            await applyFullStateSnapshot(cloudState);
+          } else {
+            const { merged } = mergeLocalAndCloudStates(localSnap, cloudState);
+            finalSnap = merged;
+            await applyFullStateSnapshot(merged);
+          }
+        } else if (isDifferentUserCache) {
+          await applyFullStateSnapshot(finalSnap);
+        }
+
+        await runCloudSyncWithState(authUser, resolvedUsername, finalSnap);
+        await AsyncStorage.setItem(ownerKey, authUser.id);
+        await AsyncStorage.setItem(migratedFlagKey, '1');
+        if (!cancelled) {
+          cloudHydratedRef.current = true;
+          const freshBundle = await fetchCloudBundle(authUser.id);
+          if (!cancelled && freshBundle?.profileRow) {
+            setCloudProfile(freshBundle.profileRow);
+          }
+          refreshFriendsState();
+        }
+      } catch (e) {
+        cloudHydratedRef.current = true;
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, authReady, authUser?.id]);
+
+  // Debounced auto-sync to Supabase whenever user data changes while signed in
+  useEffect(() => {
+    if (!isSupabaseConfigured || !authUser?.id || !cloudHydratedRef.current) return undefined;
+    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = setTimeout(() => {
+      const uname =
+        cloudProfile?.username ||
+        authUser.user_metadata?.username ||
+        String(authUser.email || '').split('@')[0] ||
+        'lifter';
+      runCloudSyncWithState(authUser, uname, buildFullStateSnapshot());
+    }, 1500);
+    return () => {
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    };
+  }, [
+    authUser?.id,
+    history,
+    routines,
+    schedule,
+    prs,
+    cat,
+    monsterState,
+    prCoinBank,
+    customExercisePool,
+    customExerciseMuscles,
+    recoveryWindows,
+    supplements,
+    supplementLog,
+    sleepLog,
+    weightLog,
+    proteinGoal,
+    proteinLog,
+    weeklyGoal,
+  ]);
+
+  // Live "Working out now" / "last_workout_at" status sync
+  useEffect(() => {
+    if (!isSupabaseConfigured || !authUser?.id || !cloudHydratedRef.current) return;
+    const statusKey = `${isCurrentlyWorkingOut ? '1' : '0'}::${workoutStartedAt || 0}`;
+    if (lastLiveStatusRef.current === statusKey) return;
+    lastLiveStatusRef.current = statusKey;
+    updateLiveWorkoutStatusInCloud({
+      userId: authUser.id,
+      isWorkingOut: isCurrentlyWorkingOut,
+      startedAtMs: workoutStartedAt || Date.now(),
+      lastWorkoutAtIso: !isCurrentlyWorkingOut ? getLatestWorkoutIso(history) : undefined,
+    }).catch(() => {});
+  }, [authUser?.id, isCurrentlyWorkingOut, workoutStartedAt]);
+
+  const handleCloudLogout = async () => {
+    try {
+      if (authUser?.id) {
+        await updateLiveWorkoutStatusInCloud({
+          userId: authUser.id,
+          isWorkingOut: false,
+          lastWorkoutAtIso: getLatestWorkoutIso(history),
+        }).catch(() => {});
+      }
+      await signOutCloud();
+      setAuthUser(null);
+      setCloudProfile(null);
+      cloudHydratedRef.current = false;
+      lastLoadedUserIdRef.current = null;
+    } catch (e) {
+      Alert.alert('Error', 'Could not log out.');
     }
   };
 
@@ -2636,6 +3214,89 @@ export default function App() {
     setSpontaneousExInput('');
     setSpontaneousSetsInput(String(DEFAULT_SETS));
     setShowSpontaneousSuggestions(false);
+    setUnilateralOverrides({});
+    setSessionExerciseSwaps({});
+  };
+
+  const isExerciseUnilateral = useCallback((ex) => {
+    if (!ex) return false;
+    if (Object.prototype.hasOwnProperty.call(unilateralOverrides, ex.id)) {
+      return !!unilateralOverrides[ex.id];
+    }
+    return !!ex.isUnilateral || isUnilateralExerciseName(ex.name);
+  }, [unilateralOverrides]);
+
+  const getResolvedRoutineExercises = useCallback((routine) => {
+    if (!routine) return [];
+    const base = (routine.exercises || []).map((ex) => (
+      sessionExerciseSwaps[ex.id] ? { ...ex, name: sessionExerciseSwaps[ex.id] } : ex
+    ));
+    const extras = (sessionExtraExercises || []).map((ex) => (
+      sessionExerciseSwaps[ex.id] ? { ...ex, name: sessionExerciseSwaps[ex.id] } : ex
+    ));
+    return [...base, ...extras];
+  }, [sessionExerciseSwaps, sessionExtraExercises]);
+
+  const handleToggleExerciseUnilateral = (exId, nextVal) => {
+    setUnilateralOverrides((prev) => ({ ...prev, [exId]: !!nextVal }));
+    if (nextVal) {
+      setActiveWorkoutLogs((prev) => {
+        const cur = prev?.[exId] || [];
+        if (cur.length === 1) {
+          return { ...prev, [exId]: [...cur, emptySet()] };
+        }
+        return prev;
+      });
+    }
+  };
+
+  const handleOpenSwitchExercise = (exercise) => {
+    setSwitchExTarget(exercise);
+    setSwitchExSearch('');
+    setSwitchExModalVisible(true);
+  };
+
+  const commitSwitchExercise = (targetEx, nextName) => {
+    const cleanName = String(nextName || '').trim();
+    if (!targetEx || !cleanName) return;
+
+    const itemExists = combinedExercisePool.some((item) => item.toLowerCase() === cleanName.toLowerCase());
+    if (!itemExists) {
+      const updatedCustomPool = [...customExercisePool, cleanName];
+      setCustomExercisePool(updatedCustomPool);
+      saveData(STORAGE_KEYS.CUSTOM_EX_POOL, updatedCustomPool);
+    }
+
+    if (isSpontaneousMode) {
+      setSpontaneousExercises((prev) =>
+        prev.map((ex) => (ex.id === targetEx.id ? { ...ex, name: cleanName, isUnilateral: isUnilateralExerciseName(cleanName) } : ex))
+      );
+    } else {
+      setSessionExerciseSwaps((prev) => ({ ...prev, [targetEx.id]: cleanName }));
+    }
+
+    setUnilateralOverrides((prev) => {
+      const copy = { ...prev };
+      delete copy[targetEx.id];
+      return copy;
+    });
+
+    setSwitchExModalVisible(false);
+    setSwitchExTarget(null);
+    setSwitchExSearch('');
+    haptic(10);
+  };
+
+  const handleSelectSwitchExercise = (nameInput) => {
+    const nextName = String(nameInput || '').trim();
+    if (!nextName || !switchExTarget) return;
+    if (needsSubgroupTagging(resolveExerciseCategories(nextName, customExerciseMuscles))) {
+      const target = switchExTarget;
+      setSwitchExModalVisible(false);
+      openMusclePicker({ name: nextName, mode: 'switch', switchTarget: target });
+      return;
+    }
+    commitSwitchExercise(switchExTarget, nextName);
   };
 
   const handleStartSpontaneousSession = () => {
@@ -2672,10 +3333,13 @@ export default function App() {
 
   const commitExerciseToActiveWorkout = (exName, setsCount) => {
     const newExId = Date.now().toString() + Math.random().toString();
+    const isUniAuto = isUnilateralExerciseName(exName);
+    const effectiveSetsCount = isUniAuto && setsCount < 2 ? 2 : setsCount;
     const newEx = {
       id: newExId,
       name: exName,
-      defaultSets: setsCount
+      defaultSets: effectiveSetsCount,
+      isUnilateral: isUniAuto
     };
 
     const itemExists = combinedExercisePool.some(item => item.toLowerCase() === exName.toLowerCase());
@@ -2697,7 +3361,7 @@ export default function App() {
 
     setActiveWorkoutLogs(prev => ({
       ...prev,
-      [newExId]: buildEmptySets(setsCount)
+      [newExId]: buildEmptySets(effectiveSetsCount)
     }));
 
     setSpontaneousExInput('');
@@ -2726,7 +3390,7 @@ export default function App() {
 
   const handleConfirmMusclePicker = () => {
     if (!musclePickerTarget || musclePickerSelected.length === 0) return;
-    const { name, mode, pendingSets } = musclePickerTarget;
+    const { name, mode, pendingSets, switchTarget } = musclePickerTarget;
     saveCustomExerciseMuscle(name, musclePickerSelected);
     setMusclePickerTarget(null);
     setMusclePickerSelected([]);
@@ -2734,6 +3398,8 @@ export default function App() {
       commitExerciseToCreator(name, pendingSets || DEFAULT_SETS);
     } else if (mode === 'workout') {
       commitExerciseToActiveWorkout(name, pendingSets || DEFAULT_SETS);
+    } else if (mode === 'switch' && switchTarget) {
+      commitSwitchExercise(switchTarget, name);
     }
   };
 
@@ -2741,15 +3407,24 @@ export default function App() {
     const structuredExercises = exercisesList
       .map(ex => {
         const setsFilled = activeWorkoutLogs[ex.id] || [];
-        const performedSets = getPerformedSets(setsFilled).map(s => ({
-          weight: parseFloat(s.weight) || 0,
-          reps: parseInt(s.reps, 10) || 0,
-          done: !!s.done,
-          ...(s.warmup ? { warmup: true } : {}),
-          ...(s.rir != null ? { rir: s.rir } : {})
-        }));
+        const exUni = isExerciseUnilateral(ex);
+        let workingCounter = 0;
+        const performedSets = getPerformedSets(setsFilled).map(s => {
+          const isWarm = !!s.warmup;
+          const sideLabel = !isWarm && exUni ? getWorkingSideLabel(workingCounter, true) : undefined;
+          if (!isWarm) workingCounter += 1;
+          return {
+            weight: parseDecimal(s.weight, 0),
+            reps: parseDecimal(s.reps, 0),
+            done: !!s.done,
+            ...(isWarm ? { warmup: true } : {}),
+            ...(s.rir != null ? { rir: s.rir } : {}),
+            ...(sideLabel ? { sideLabel } : {})
+          };
+        });
         return {
           name: ex.name,
+          ...(exUni ? { isUnilateral: true } : {}),
           sets: performedSets
         };
       })
@@ -2901,16 +3576,19 @@ export default function App() {
     const exercises = (entry.exercises || []).map((ex, i) => ({
       id: `edit-${Date.now()}-${i}`,
       name: ex.name,
-      defaultSets: ex.sets?.length || DEFAULT_SETS
+      defaultSets: ex.sets?.length || DEFAULT_SETS,
+      isUnilateral: !!ex.isUnilateral || (ex.sets || []).some((s) => !!s?.sideLabel)
     }));
 
     const logs = {};
+    const uniMap = {};
     exercises.forEach((ex, i) => {
+      if (ex.isUnilateral) uniMap[ex.id] = true;
       const savedSets = entry.exercises[i]?.sets || [];
       logs[ex.id] = savedSets.length
         ? savedSets.map(s => ({
-          weight: s.weight != null ? String(s.weight) : '',
-          reps: s.reps != null ? String(s.reps) : '',
+          weight: s.weight != null ? formatCommaDecimal(s.weight, 2) : '',
+          reps: s.reps != null ? formatCommaDecimal(s.reps, 2) : '',
           done: !!s.done,
           warmup: !!s.warmup,
           rir: s.rir != null ? s.rir : null
@@ -2927,6 +3605,7 @@ export default function App() {
     setEditingSessionIndex(sessionIdx);
     setIsGymDayChecked(true);
     resetLiveSessionExtras();
+    if (Object.keys(uniMap).length > 0) setUnilateralOverrides(uniMap);
     haltWorkoutClock(true);
     setWorkoutElapsedSeconds(parseInt(entry.durationSeconds, 10) || 0);
     setHistoryModalVisible(false);
@@ -3013,7 +3692,7 @@ export default function App() {
     const newPr = {
       id: Date.now().toString(),
       exercise: newPrExName.trim(),
-      weight: parseFloat(newPrWeight) || 0,
+      weight: parseDecimal(newPrWeight, 0),
       date: getLocalDateString()
     };
 
@@ -3268,6 +3947,8 @@ export default function App() {
       isSpontaneousMode,
       spontaneousExercises,
       sessionExtraExercises,
+      unilateralOverrides,
+      sessionExerciseSwaps,
       isEditingSavedWorkout,
       editingSessionIndex,
       editingHistoryDate,
@@ -3277,28 +3958,66 @@ export default function App() {
     });
   }, [
     loading, activeWorkoutLogs, impromptuRoutine, isGymDayChecked, isSpontaneousMode,
-    spontaneousExercises, sessionExtraExercises, isEditingSavedWorkout, editingSessionIndex,
-    editingHistoryDate, workoutNote, workoutStartedAt, draftElapsedSeconds, currentActiveRoutine?.id
+    spontaneousExercises, sessionExtraExercises, unilateralOverrides, sessionExerciseSwaps,
+    isEditingSavedWorkout, editingSessionIndex, editingHistoryDate, workoutNote,
+    workoutStartedAt, draftElapsedSeconds, currentActiveRoutine?.id
   ]);
 
   const handleUpdateLogCell = (exId, setIndex, field, value) => {
+    const cleanValue = (field === 'weight' || field === 'reps')
+      ? sanitizeDecimalInput(value)
+      : value;
+    const prevSet = activeWorkoutLogs?.[exId]?.[setIndex] || emptySet();
+    const previewSet = { ...prevSet, [field]: cleanValue };
+    const wNum = parseDecimal(previewSet.weight);
+    const rNum = parseDecimal(previewSet.reps);
+    const hasValidWeight = String(previewSet.weight ?? '').trim() !== '' && Number.isFinite(wNum) && wNum >= 0;
+    const hasValidReps = String(previewSet.reps ?? '').trim() !== '' && Number.isFinite(rNum) && rNum > 0;
+    const willAutoComplete = hasValidWeight && hasValidReps && !prevSet.manuallyUnchecked;
+    const shouldStartTimer = !prevSet.done && willAutoComplete;
+
     setActiveWorkoutLogs((prev) => {
       const updated = { ...prev };
       const row = [...(updated[exId] || [])];
       if (!row[setIndex]) row[setIndex] = emptySet();
-      row[setIndex] = { ...row[setIndex], [field]: value };
+      const current = row[setIndex];
+      const next = { ...current, [field]: cleanValue };
+      const nextW = parseDecimal(next.weight);
+      const nextR = parseDecimal(next.reps);
+      const validW = String(next.weight ?? '').trim() !== '' && Number.isFinite(nextW) && nextW >= 0;
+      const validR = String(next.reps ?? '').trim() !== '' && Number.isFinite(nextR) && nextR > 0;
+      if (validW && validR) {
+        if (!current.manuallyUnchecked) {
+          next.done = true;
+        }
+      } else {
+        next.done = false;
+        next.manuallyUnchecked = false;
+      }
+      row[setIndex] = next;
       updated[exId] = row;
       return updated;
     });
+
+    if (shouldStartTimer) {
+      haptic(8);
+      setTimerSeconds(timerDuration);
+      setTimerActive(true);
+    }
   };
 
   const handleToggleSetComplete = (exId, setIndex) => {
     const wasDone = !!(activeWorkoutLogs?.[exId]?.[setIndex]?.done);
+    haptic(wasDone ? 4 : 8);
     setActiveWorkoutLogs((prev) => {
       const updated = { ...prev };
       const row = [...(updated[exId] || [])];
       if (!row[setIndex]) row[setIndex] = emptySet();
-      row[setIndex] = { ...row[setIndex], done: !row[setIndex].done };
+      row[setIndex] = {
+        ...row[setIndex],
+        done: !wasDone,
+        manuallyUnchecked: wasDone
+      };
       updated[exId] = row;
       return updated;
     });
@@ -3367,7 +4086,7 @@ export default function App() {
     persistWorkoutToHistory(
       currentActiveRoutine.name,
       currentActiveRoutine.color,
-      [...currentActiveRoutine.exercises, ...sessionExtraExercises]
+      getResolvedRoutineExercises(currentActiveRoutine)
     );
   };
 
@@ -4097,6 +4816,8 @@ export default function App() {
     customExerciseMuscles,
     isWide,
     renderRestBar: renderInlineRestBar,
+    onToggleUnilateral: handleToggleExerciseUnilateral,
+    onSwitchExercise: handleOpenSwitchExercise,
     onUpdateCell: handleUpdateLogCell,
     onToggleDone: handleToggleSetComplete,
     onToggleWarmup: handleToggleSetWarmup,
@@ -4107,12 +4828,42 @@ export default function App() {
     onPR: handlePR
   };
 
-  if (loading) {
+  if (loading || !authReady) {
     return (
       <View style={[styles.rootShell, styles.center]}>
         <StatusBar barStyle="light-content" backgroundColor={THEME.background} translucent />
         <View style={[styles.statusBarFill, { height: Math.max(insets.top, 0) }]} />
         <Text style={{ color: THEME.text, fontSize: 18, fontWeight: '600' }}>Loading KatTracker...</Text>
+      </View>
+    );
+  }
+
+  if (isSupabaseConfigured && !authUser) {
+    const localWorkoutsCount = Object.values(history || {}).reduce((acc, day) => {
+      if (Array.isArray(day)) return acc + day.length;
+      return acc + (day ? 1 : 0);
+    }, 0);
+    const hasLocal =
+      localWorkoutsCount > 0 ||
+      routines.length > 0 ||
+      prs.length > 0 ||
+      Object.keys(monsterState?.collection || {}).length > 0 ||
+      (cat?.unlocked?.length > 0);
+    return (
+      <View style={styles.rootShell}>
+        <StatusBar barStyle="light-content" backgroundColor={THEME.background} translucent />
+        <View style={[styles.statusBarFill, { height: Math.max(insets.top, 0) }]} />
+        <AuthScreen
+          hasLocalData={hasLocal}
+          localWorkoutsCount={localWorkoutsCount}
+          localCat={cat}
+          onAuthSuccess={(user) => {
+            if (user) {
+              setAuthUser(user);
+              setAuthReady(true);
+            }
+          }}
+        />
       </View>
     );
   }
@@ -4159,7 +4910,7 @@ export default function App() {
               { id: 'routines', label: 'Routines', icon: 'layers-outline' },
               { id: 'schedule', label: 'Schedule', icon: 'calendar-outline' },
               { id: 'history', label: 'History', icon: 'stats-chart-outline' },
-              { id: 'profile', label: 'Kat', isKat: true },
+              { id: 'profile', label: 'Profile', isKat: true },
             ].map((nav) => {
               const active = currentTab === nav.id;
               return (
@@ -4172,7 +4923,14 @@ export default function App() {
                   }}
                 >
                   {nav.isKat ? (
-                    <CatMini size={16} equipped={cat.equipped} mood={katAutoMood} active={active} />
+                    <View style={{ position: 'relative' }}>
+                      <CatMini size={16} equipped={cat.equipped} mood={katAutoMood} active={active} />
+                      {incomingRequests.length > 0 ? (
+                        <View style={[styles.tabRequestBadge, { top: -5, left: -7 }]}>
+                          <Text style={styles.tabRequestBadgeText}>{incomingRequests.length}</Text>
+                        </View>
+                      ) : null}
+                    </View>
                   ) : (
                     <Ionicons name={nav.icon} size={14} color={active ? '#FFF' : THEME.textMuted} />
                   )}
@@ -4183,6 +4941,16 @@ export default function App() {
           </View>
 
           <View style={styles.desktopTopRight}>
+            <TouchableOpacity
+              style={[styles.topUpdatePill, { marginRight: 8 }]}
+              onPress={() => { haptic(8); setUpdateLogVisible(true); }}
+              activeOpacity={0.8}
+              accessibilityLabel="Open update log"
+            >
+              <Ionicons name="sparkles-outline" size={12} color={THEME.accent} />
+              <Text style={styles.topUpdatePillText}>Patch 2.0</Text>
+            </TouchableOpacity>
+
             {(workoutStartedAt || isSpontaneousMode || isGymDayChecked) ? (
               <View style={styles.topLivePill}>
                 <View style={styles.workoutLiveDot} />
@@ -4225,6 +4993,7 @@ export default function App() {
                 onPress={() => {
                   haptic(8);
                   handleCatChange({ ...cat, lastCheckInDate: todayStr });
+                  setProfileSubTab('kat');
                   setCurrentTab('profile');
                 }}
               >
@@ -4246,7 +5015,7 @@ export default function App() {
             </View>
             <View style={{ marginLeft: 8 }}>
               <Text style={styles.mobileHeaderKatName} numberOfLines={1}>
-                {cat?.name?.trim() || 'Kat'}
+                {cloudProfile?.username ? `@${cloudProfile.username}` : (cat?.name?.trim() || 'Kat')}
               </Text>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Text style={styles.mobileHeaderLvText}>LV {profile.level}</Text>
@@ -4275,6 +5044,16 @@ export default function App() {
           </View>
 
           <View style={styles.mobileHeaderRight}>
+            <TouchableOpacity
+              style={[styles.topUpdatePill, { marginRight: 6 }]}
+              onPress={() => { haptic(8); setUpdateLogVisible(true); }}
+              activeOpacity={0.8}
+              accessibilityLabel="Open update log"
+            >
+              <Ionicons name="sparkles-outline" size={11} color={THEME.accent} />
+              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.0</Text>
+            </TouchableOpacity>
+
             {(workoutStartedAt || ((isSpontaneousMode || isGymDayChecked) && workoutElapsedSeconds > 0)) ? (
               <View style={styles.mobileLiveTimerGroup}>
                 <View style={styles.mobileClockBox}>
@@ -4341,6 +5120,7 @@ export default function App() {
                 onPress={() => {
                   haptic(8);
                   handleCatChange({ ...cat, lastCheckInDate: todayStr });
+                  setProfileSubTab('kat');
                   setCurrentTab('profile');
                 }}
               >
@@ -4674,6 +5454,7 @@ export default function App() {
                       sets={activeWorkoutLogs[ex.id]}
                       pastSets={getPreviousPerformance(ex.name, editingHistoryDate || todayStr)}
                       records={getRecords(ex.name)}
+                      isUnilateral={isExerciseUnilateral(ex)}
                       {...loggerProps}
                     />
                   )}
@@ -4836,7 +5617,7 @@ export default function App() {
                         pagerRef={workoutPagerRef}
                         isWide={isWide}
                         onActiveIndexChange={setActivePagerIndex}
-                        exercises={[...currentActiveRoutine.exercises, ...sessionExtraExercises]}
+                        exercises={getResolvedRoutineExercises(currentActiveRoutine)}
                         activeWorkoutLogs={activeWorkoutLogs}
                         customExerciseMuscles={customExerciseMuscles}
                         workoutNote={workoutNote}
@@ -4856,6 +5637,7 @@ export default function App() {
                             sets={activeWorkoutLogs[ex.id]}
                             pastSets={getPreviousPerformance(ex.name, todayStr)}
                             records={getRecords(ex.name)}
+                            isUnilateral={isExerciseUnilateral(ex)}
                             {...loggerProps}
                           />
                         )}
@@ -4920,6 +5702,29 @@ export default function App() {
               exercisePool={combinedExercisePool}
               onImportWorkouts={handleConfirmWorkoutImport}
               lastImportBanner={lastImportBanner}
+              activeSubTab={profileSubTab}
+              onSubTabChange={setProfileSubTab}
+              authUser={authUser}
+              cloudProfile={cloudProfile}
+              onCloudProfileUpdated={setCloudProfile}
+              onLogout={handleCloudLogout}
+              syncStatus={syncStatus}
+              lastSyncedAt={lastSyncedAt}
+              onManualSync={() => {
+                if (!authUser?.id) return;
+                const uname =
+                  cloudProfile?.username ||
+                  authUser.user_metadata?.username ||
+                  String(authUser.email || '').split('@')[0] ||
+                  'lifter';
+                runCloudSyncWithState(authUser, uname, buildFullStateSnapshot());
+                refreshFriendsState();
+              }}
+              friends={friends}
+              incomingRequests={incomingRequests}
+              outgoingRequests={outgoingRequests}
+              loadingFriends={loadingFriends}
+              onRefreshFriends={refreshFriendsState}
             />
           </View>
         )}
@@ -5495,7 +6300,7 @@ export default function App() {
                               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                 <View style={{ alignItems: 'flex-end', marginRight: 12 }}>
                                   <Text style={[styles.prRankWeight, isTop && { color: THEME.warning }]}>
-                                    {pr.weight}
+                                    {formatCommaDecimal(pr.weight, 2)}
                                     <Text style={styles.prRankUnit}> KG</Text>
                                   </Text>
                                 </View>
@@ -5524,7 +6329,7 @@ export default function App() {
         {isWide && (() => {
           const activeExercisesList = isSpontaneousMode
             ? spontaneousExercises
-            : (currentActiveRoutine ? [...currentActiveRoutine.exercises, ...sessionExtraExercises] : []);
+            : getResolvedRoutineExercises(currentActiveRoutine);
           const focusedEx = activeExercisesList[activePagerIndex] || activeExercisesList[0] || null;
           const focusedRawMuscles = focusedEx ? resolveExerciseCategories(focusedEx.name, customExerciseMuscles) : [];
           const focusedParentMuscles = Array.from(new Set(
@@ -6065,43 +6870,59 @@ export default function App() {
                             </View>
                           </TouchableOpacity>
 
-                          {ex.sets?.map((set, sIdx) => {
-                            let diffTag = null;
-
-                            if (pastSets && pastSets[sIdx]) {
-                              const prevSet = pastSets[sIdx];
-                              const weightDiff = (set.weight || 0) - (prevSet.weight || 0);
-                              const repsDiff = (set.reps || 0) - (prevSet.reps || 0);
-
-                              const diffTexts = [];
-                              if (weightDiff !== 0) {
-                                diffTexts.push(`${weightDiff > 0 ? '+' : ''}${weightDiff} kg`);
+                          {(() => {
+                            let workingNum = 0;
+                            const exUni = !!ex.isUnilateral || isUnilateralExerciseName(ex.name);
+                            return ex.sets?.map((set, sIdx) => {
+                              const isWarm = !!set.warmup || set.type === 'warmup';
+                              if (!isWarm) workingNum += 1;
+                              let setLabel = 'Warmup';
+                              if (!isWarm) {
+                                if (set.sideLabel) {
+                                  setLabel = set.sideLabel;
+                                } else if (exUni) {
+                                  setLabel = getWorkingSideLabel(workingNum - 1);
+                                } else {
+                                  setLabel = `Set ${workingNum}`;
+                                }
                               }
-                              if (repsDiff !== 0) {
-                                diffTexts.push(`${repsDiff > 0 ? '+' : ''}${repsDiff} reps`);
+
+                              let diffTag = null;
+                              if (pastSets && pastSets[sIdx]) {
+                                const prevSet = pastSets[sIdx];
+                                const weightDiff = roundDecimal((parseDecimal(set.weight, 0)) - (parseDecimal(prevSet.weight, 0)), 2);
+                                const repsDiff = roundDecimal((parseDecimal(set.reps, 0)) - (parseDecimal(prevSet.reps, 0)), 2);
+
+                                const diffTexts = [];
+                                if (weightDiff !== 0) {
+                                  diffTexts.push(`${weightDiff > 0 ? '+' : ''}${formatCommaDecimal(weightDiff, 2)} kg`);
+                                }
+                                if (repsDiff !== 0) {
+                                  diffTexts.push(`${repsDiff > 0 ? '+' : ''}${formatCommaDecimal(repsDiff, 2)} reps`);
+                                }
+
+                                if (diffTexts.length > 0) {
+                                  const isPositive = weightDiff >= 0 && repsDiff >= 0;
+                                  diffTag = (
+                                    <View style={[styles.diffTag, { backgroundColor: isPositive ? THEME.successMuted : 'rgba(239, 68, 68, 0.15)' }]}>
+                                      <Text style={[styles.diffTagText, { color: isPositive ? THEME.success : '#EF4444' }]}>
+                                        {diffTexts.join(', ')}
+                                      </Text>
+                                    </View>
+                                  );
+                                }
                               }
 
-                              if (diffTexts.length > 0) {
-                                const isPositive = weightDiff >= 0 && repsDiff >= 0;
-                                diffTag = (
-                                  <View style={[styles.diffTag, { backgroundColor: isPositive ? THEME.successMuted : 'rgba(239, 68, 68, 0.15)' }]}>
-                                    <Text style={[styles.diffTagText, { color: isPositive ? THEME.success : '#EF4444' }]}>
-                                      {diffTexts.join(', ')}
-                                    </Text>
-                                  </View>
-                                );
-                              }
-                            }
-
-                            return (
-                              <View key={sIdx} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: 2 }}>
-                                <Text style={{ color: set.warmup ? '#F5A524' : THEME.textMuted, fontSize: 13 }}>
-                                  {set.warmup ? 'Warmup' : `Set ${sIdx + 1}`}: {set.weight} KG × {set.reps} reps{set.rir != null ? ` · ${set.rir} RIR` : ''}
-                                </Text>
-                                {diffTag}
-                              </View>
-                            );
-                          })}
+                              return (
+                                <View key={sIdx} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: 2 }}>
+                                  <Text style={{ color: isWarm ? '#F5A524' : THEME.textMuted, fontSize: 13 }}>
+                                    {setLabel}: {formatCommaDecimal(set.weight, 2)}kg for {formatCommaDecimal(set.reps, 2)} reps{set.rir != null ? ` · ${set.rir} RIR` : ''}
+                                  </Text>
+                                  {diffTag}
+                                </View>
+                              );
+                            });
+                          })()}
                         </View>
                       );
                     })}
@@ -6548,26 +7369,187 @@ export default function App() {
 
       <Modal visible={updateLogVisible} animationType="fade" transparent onRequestClose={dismissUpdateLog}>
         <View style={styles.modalOverlay}>
-          <View style={{ backgroundColor: THEME.surface, borderRadius: 18, padding: 20, borderWidth: 1, borderColor: THEME.borderStrong, maxWidth: 360, alignSelf: 'center', width: '100%' }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View style={{ backgroundColor: THEME.accentMuted, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, borderWidth: 1, borderColor: THEME.accent }}>
-                <Text style={{ color: THEME.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>{CURRENT_UPDATE.badge}</Text>
+          <View
+            style={{
+              backgroundColor: THEME.surface,
+              borderRadius: 18,
+              padding: 20,
+              borderWidth: 1,
+              borderColor: THEME.borderStrong,
+              maxWidth: 420,
+              maxHeight: '82%',
+              alignSelf: 'center',
+              width: '100%'
+            }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <View style={{ backgroundColor: THEME.accentMuted, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: THEME.accent }}>
+                  <Text style={{ color: THEME.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>UPDATE LOG</Text>
+                </View>
+                <Text style={{ color: THEME.textMuted, fontSize: 12, fontWeight: '700', marginLeft: 8 }}>
+                  v2.0 · Scroll history
+                </Text>
               </View>
               <TouchableOpacity onPress={dismissUpdateLog} style={{ padding: 4 }} accessibilityLabel="Close update log">
                 <Ionicons name="close" size={22} color={THEME.text} />
               </TouchableOpacity>
             </View>
-            <Text style={[styles.modalTitle, { marginTop: 12 }]}>{CURRENT_UPDATE.title}</Text>
-            <View style={{ marginTop: 14 }}>
-              {CURRENT_UPDATE.items.map((item, idx) => (
-                <View key={idx} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: idx === CURRENT_UPDATE.items.length - 1 ? 0 : 12 }}>
-                  <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: THEME.surfaceLight, borderWidth: 1, borderColor: THEME.border, alignItems: 'center', justifyContent: 'center', marginRight: 10, marginTop: 1 }}>
-                    <Ionicons name={item.icon} size={15} color={THEME.accent} />
+
+            <ScrollView style={{ maxHeight: 460 }} showsVerticalScrollIndicator>
+              {UPDATE_HISTORY.map((entry, eIdx) => {
+                const isLatest = eIdx === 0;
+                return (
+                  <View
+                    key={entry.id || entry.version}
+                    style={{
+                      backgroundColor: isLatest ? withAlpha(THEME.accent, 0.07) : THEME.surfaceLight,
+                      borderRadius: 14,
+                      padding: 14,
+                      borderWidth: 1,
+                      borderColor: isLatest ? withAlpha(THEME.accent, 0.4) : THEME.border,
+                      marginBottom: eIdx === UPDATE_HISTORY.length - 1 ? 4 : 12,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                      <View
+                        style={{
+                          backgroundColor: isLatest ? THEME.accentMuted : THEME.surface,
+                          borderRadius: 999,
+                          paddingHorizontal: 8,
+                          paddingVertical: 3,
+                          borderWidth: 1,
+                          borderColor: isLatest ? THEME.accent : THEME.border,
+                        }}
+                      >
+                        <Text style={{ color: isLatest ? THEME.accent : THEME.textMuted, fontSize: 10, fontWeight: '900', letterSpacing: 0.8 }}>
+                          {entry.badge}
+                        </Text>
+                      </View>
+                      <Text style={{ color: THEME.textMuted, fontSize: 11, fontWeight: '700', ...TABULAR_NUMS }}>
+                        v{entry.version}
+                      </Text>
+                    </View>
+                    <Text style={{ color: THEME.text, fontSize: 15, fontWeight: '800', marginBottom: 10 }}>
+                      {entry.title}
+                    </Text>
+                    {entry.items.map((item, idx) => (
+                      <View
+                        key={idx}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'flex-start',
+                          marginBottom: idx === entry.items.length - 1 ? 0 : 9,
+                        }}
+                      >
+                        <View
+                          style={{
+                            width: 24,
+                            height: 24,
+                            borderRadius: 7,
+                            backgroundColor: THEME.surface,
+                            borderWidth: 1,
+                            borderColor: THEME.border,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            marginRight: 9,
+                            marginTop: 1,
+                          }}
+                        >
+                          <Ionicons name={item.icon} size={13} color={isLatest ? THEME.accent : THEME.textMuted} />
+                        </View>
+                        <Text style={{ color: THEME.text, fontSize: 12.5, lineHeight: 18, flex: 1 }}>
+                          {item.text}
+                        </Text>
+                      </View>
+                    ))}
                   </View>
-                  <Text style={{ color: THEME.text, fontSize: 13, lineHeight: 19, flex: 1 }}>{item.text}</Text>
-                </View>
-              ))}
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={switchExModalVisible}
+        animationType="fade"
+        transparent
+        onRequestClose={() => {
+          setSwitchExModalVisible(false);
+          setSwitchExTarget(null);
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContainer, { maxWidth: 420 }]}>
+            <View style={styles.modalHeaderRow}>
+              <View style={{ flex: 1, marginRight: 8 }}>
+                <Text style={styles.modalTitle}>Switch Exercise</Text>
+                {switchExTarget?.name ? (
+                  <Text style={{ color: THEME.textMuted, fontSize: 12, marginTop: 2 }} numberOfLines={1}>
+                    Replacing: {switchExTarget.name}
+                  </Text>
+                ) : null}
+              </View>
+              <TouchableOpacity
+                onPress={() => {
+                  setSwitchExModalVisible(false);
+                  setSwitchExTarget(null);
+                }}
+              >
+                <Ionicons name="close" size={22} color={THEME.text} />
+              </TouchableOpacity>
             </View>
+
+            <TextInput
+              style={styles.input}
+              placeholder="Search or enter replacement exercise..."
+              placeholderTextColor={THEME.textMuted}
+              value={switchExSearch}
+              onChangeText={setSwitchExSearch}
+              autoFocus
+            />
+
+            {(() => {
+              const q = switchExSearch.trim().toLowerCase();
+              const currentLower = String(switchExTarget?.name || '').trim().toLowerCase();
+              const filtered = combinedExercisePool
+                .filter((name) => {
+                  const nl = name.toLowerCase();
+                  if (nl === currentLower) return false;
+                  return !q || nl.includes(q);
+                })
+                .slice(0, 60);
+              const exactMatch = q && combinedExercisePool.some((n) => n.toLowerCase() === q);
+              return (
+                <ScrollView style={{ maxHeight: 280, marginTop: 8 }} keyboardShouldPersistTaps="handled">
+                  {q && !exactMatch && q !== currentLower ? (
+                    <TouchableOpacity
+                      style={[styles.suggestionItem, { borderBottomColor: THEME.border, backgroundColor: THEME.accentMuted, borderRadius: 8, marginBottom: 4, paddingHorizontal: 10 }]}
+                      onPress={() => handleSelectSwitchExercise(switchExSearch.trim())}
+                    >
+                      <Text style={{ color: THEME.accent, fontSize: 13, fontWeight: '700' }}>
+                        Switch to "{switchExSearch.trim()}"
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  {filtered.map((item, idx) => (
+                    <TouchableOpacity
+                      key={`${item}-${idx}`}
+                      style={styles.suggestionItem}
+                      onPress={() => handleSelectSwitchExercise(item)}
+                    >
+                      <Text style={{ color: THEME.text, fontSize: 13 }}>{item}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  {filtered.length === 0 && !q ? (
+                    <Text style={{ color: THEME.textMuted, fontSize: 12, textAlign: 'center', paddingVertical: 14 }}>
+                      No exercises available.
+                    </Text>
+                  ) : null}
+                </ScrollView>
+              );
+            })()}
           </View>
         </View>
       </Modal>
@@ -7052,11 +8034,16 @@ export default function App() {
           <TouchableOpacity style={styles.tabItem} onPress={() => { haptic(6); setCurrentTab('profile'); }} accessibilityLabel="Profile">
             <View style={styles.tabKatWrap}>
               <CatMini size={22} equipped={cat.equipped} mood={katAutoMood} active={currentTab === 'profile'} />
+              {incomingRequests.length > 0 ? (
+                <View style={styles.tabRequestBadge}>
+                  <Text style={styles.tabRequestBadgeText}>{incomingRequests.length}</Text>
+                </View>
+              ) : null}
               <View style={styles.tabLvBadge}>
                 <Text style={styles.tabLvBadgeText}>LV {profile.level}</Text>
               </View>
             </View>
-            <Text style={[styles.tabLabel, currentTab === 'profile' && styles.tabLabelActive]}>Kat</Text>
+            <Text style={[styles.tabLabel, currentTab === 'profile' && styles.tabLabelActive]}>Profile</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.tabItem} onPress={() => setCurrentTab('schedule')}>
@@ -10555,6 +11542,89 @@ const buildStyles = () => StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     marginRight: 6,
+  },
+  logInputCompletedTint: {
+    borderColor: withAlpha(THEME.success, 0.4),
+    backgroundColor: withAlpha(THEME.success, 0.08),
+    color: THEME.success,
+  },
+  uniTogglePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  uniTogglePillActive: {
+    backgroundColor: THEME.accentMuted,
+    borderColor: withAlpha(THEME.accent, 0.5),
+  },
+  uniToggleText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: THEME.textMuted,
+    letterSpacing: 0.4,
+  },
+  uniToggleTextActive: {
+    color: THEME.accent,
+  },
+  switchExBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    marginTop: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  switchExBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: THEME.accent,
+  },
+  topUpdatePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.borderStrong,
+  },
+  topUpdatePillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: THEME.text,
+    marginLeft: 4,
+    ...TABULAR_NUMS,
+  },
+  tabRequestBadge: {
+    position: 'absolute',
+    top: -4,
+    left: -6,
+    minWidth: 15,
+    height: 15,
+    borderRadius: 8,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+    borderWidth: 1.5,
+    borderColor: THEME.background,
+  },
+  tabRequestBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 8,
+    fontWeight: '900',
+    ...TABULAR_NUMS,
   },
 });
 

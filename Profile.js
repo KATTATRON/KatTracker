@@ -2,7 +2,7 @@
 // Everything is derived from workout history, so it is retroactive and cheap to keep in sync.
 import React, { useState, useMemo } from 'react';
 import {
-  StyleSheet, Text, View, ScrollView, TouchableOpacity, Modal, Platform, Share, Animated, Easing, TextInput
+  StyleSheet, Text, View, ScrollView, TouchableOpacity, Modal, Platform, Share, Animated, Easing, TextInput, Alert, ActivityIndicator
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path, G, Circle, Ellipse, Line, Defs, LinearGradient, Stop } from 'react-native-svg';
@@ -15,6 +15,15 @@ import {
 } from './Monster';
 import { RANK_TIERS, computeExerciseRanks } from './StrengthRanks';
 import { ImportWorkoutsCard } from './src/components/WorkoutImportCard';
+import { FriendsTab } from './src/components/FriendsTab';
+import { parseDecimal, formatCommaDecimal } from './src/utils/numberFormat';
+import {
+  changePasswordInCloud,
+  changeUsernameInCloud,
+  getUsernameChangeCooldown,
+  isSupabaseConfigured,
+  validateUsernameFormat,
+} from './src/utils/supabaseClient';
 export { RANK_TIERS };
 
 // ---------- small helpers ----------
@@ -24,10 +33,10 @@ const sessionsOf = (history, dateStr) => {
   return Array.isArray(e) ? e : [e];
 };
 const performedSets = (sets) =>
-  (sets || []).filter((s) => !s?.warmup && ((parseFloat(s.weight) > 0) || (parseInt(s.reps, 10) > 0)));
+  (sets || []).filter((s) => !s?.warmup && ((parseDecimal(s.weight, 0) > 0) || (parseDecimal(s.reps, 0) > 0)));
 const e1rmOf = (w, r) => {
-  const wt = parseFloat(w) || 0;
-  const rp = parseInt(r, 10) || 0;
+  const wt = parseDecimal(w, 0);
+  const rp = parseDecimal(r, 0);
   if (wt <= 0 || rp <= 0) return 0;
   return rp === 1 ? wt : wt * (1 + rp / 30);
 };
@@ -134,8 +143,8 @@ export function computeProfile(history, extras = {}) {
         performedSets(ex.sets).forEach((s) => {
           sets += 1;
           dayBaseXp += 10;
-          const w = parseFloat(s.weight) || 0;
-          const r = parseInt(s.reps, 10) || 0;
+          const w = parseDecimal(s.weight, 0);
+          const r = parseDecimal(s.reps, 0);
           reps += r;
           volume += w * r;
           dayBaseXp += (w * r) / 100;
@@ -1033,8 +1042,20 @@ export function ProfileView({
   profile, onThemeChange, cat, onCatChange,
   extraCoins = 0, monsterState, todayDateStr, onScanMonster,
   onRedeemCode, onOpenRewardPack, autoMood = 'happy', onFeedKat,
-  history = {}, exercisePool = [], onImportWorkouts, lastImportBanner = ''
+  history = {}, exercisePool = [], onImportWorkouts, lastImportBanner = '',
+  activeSubTab: controlledSubTab, onSubTabChange,
+  authUser = null, cloudProfile = null, onCloudProfileUpdated, onLogout,
+  syncStatus = 'idle', lastSyncedAt = null, onManualSync,
+  friends = [], incomingRequests = [], outgoingRequests = [],
+  loadingFriends = false, onRefreshFriends
 }) {
+  const [internalSubTab, setInternalSubTab] = useState('profile');
+  const subTab = controlledSubTab || internalSubTab;
+  const setSubTab = (next) => {
+    if (onSubTabChange) onSubTabChange(next);
+    else setInternalSubTab(next);
+  };
+
   const [themeMsg, setThemeMsg] = useState('');
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -1046,6 +1067,19 @@ export function ProfileView({
   const [showBinder, setShowBinder] = useState(false);
   const [codeInput, setCodeInput] = useState('');
   const [codeMsg, setCodeMsg] = useState('');
+
+  // Account management state
+  const [usernameModalVisible, setUsernameModalVisible] = useState(false);
+  const [newUsernameDraft, setNewUsernameDraft] = useState('');
+  const [usernameErr, setUsernameErr] = useState('');
+  const [usernameConfirmStep, setUsernameConfirmStep] = useState(false);
+  const [passwordModalVisible, setPasswordModalVisible] = useState(false);
+  const [newPass, setNewPass] = useState('');
+  const [confirmNewPass, setConfirmNewPass] = useState('');
+  const [passwordErr, setPasswordErr] = useState('');
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [accountSuccessMsg, setAccountSuccessMsg] = useState('');
+
   if (!profile) return null;
   const catData = cat || defaultCat();
   const activeMood = moodOverride || autoMood || 'happy';
@@ -1082,248 +1116,676 @@ export function ProfileView({
   };
   const toNext = profile.nextTier ? profile.nextTier.days - profile.currentStreak : 0;
 
+  const currentUsername =
+    cloudProfile?.username ||
+    authUser?.user_metadata?.username ||
+    String(authUser?.email || '').split('@')[0] ||
+    'lifter';
+  const usernameCooldown = getUsernameChangeCooldown(cloudProfile?.username_last_changed_at);
+
+  const openUsernameModal = () => {
+    setNewUsernameDraft(currentUsername);
+    setUsernameErr('');
+    setUsernameConfirmStep(false);
+    setUsernameModalVisible(true);
+  };
+
+  const handlePrepareUsernameConfirm = () => {
+    setUsernameErr('');
+    const clean = newUsernameDraft.trim();
+    if (!usernameCooldown.allowed) {
+      setUsernameErr(`Next change available in ${usernameCooldown.label} (1x per week limit).`);
+      return;
+    }
+    if (clean.toLowerCase() === currentUsername.toLowerCase()) {
+      setUsernameErr('Enter a different username.');
+      return;
+    }
+    const fmtErr = validateUsernameFormat(clean);
+    if (fmtErr) {
+      setUsernameErr(fmtErr);
+      return;
+    }
+    setUsernameConfirmStep(true);
+  };
+
+  const handleConfirmUsernameChange = async () => {
+    setAccountBusy(true);
+    setUsernameErr('');
+    try {
+      const updated = await changeUsernameInCloud({
+        userId: authUser?.id,
+        newUsername: newUsernameDraft.trim(),
+        currentLastChangedAt: cloudProfile?.username_last_changed_at,
+      });
+      if (onCloudProfileUpdated) onCloudProfileUpdated(updated);
+      setUsernameModalVisible(false);
+      setAccountSuccessMsg(`Username updated to @${updated.username}`);
+    } catch (e) {
+      setUsernameErr(e?.message || 'Could not change username.');
+      setUsernameConfirmStep(false);
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+
+  const handleConfirmPasswordChange = async () => {
+    setPasswordErr('');
+    if (!newPass || newPass.length < 6) {
+      setPasswordErr('Password must be at least 6 characters.');
+      return;
+    }
+    if (newPass !== confirmNewPass) {
+      setPasswordErr('Passwords do not match.');
+      return;
+    }
+    setAccountBusy(true);
+    try {
+      await changePasswordInCloud(newPass);
+      setPasswordModalVisible(false);
+      setNewPass('');
+      setConfirmNewPass('');
+      setAccountSuccessMsg('Password updated successfully.');
+    } catch (e) {
+      setPasswordErr(e?.message || 'Could not update password.');
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+
+  const confirmLogout = () => {
+    if (!onLogout) return;
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (window.confirm('Log out of KatTracker?\n\nYour workouts and collection are safely synced to the cloud.')) {
+        onLogout();
+      }
+      return;
+    }
+    Alert.alert(
+      'Log Out',
+      'Your workouts and collection are safely synced to the cloud.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Log Out', style: 'destructive', onPress: onLogout },
+      ]
+    );
+  };
+
+  const reqCount = incomingRequests?.length || 0;
+
   return (
     <View>
-            {/* Kat */}
-            <View style={[s.card, { alignItems: 'center' }]}>
-              <View style={[s.between, { width: '100%' }]}>
-                <View style={[s.coinChip, { alignSelf: 'flex-start' }]}><Coin size={16} /><Text style={s.coinChipText}>{balance}</Text></View>
-                <Text style={s.muted}>+{coinsForLevel(profile.level + 1)} coins at LV {profile.level + 1}</Text>
-              </View>
-              <View style={{ marginTop: 12 }}>
-                <CatView size={196} equipped={catData.equipped} mood={activeMood} onPress={cycleMood} />
-              </View>
-              {editing ? (
-                <View style={[s.row, { marginTop: 12 }]}>
-                  <TextInput
-                    value={draft}
-                    onChangeText={setDraft}
-                    autoFocus
-                    maxLength={16}
-                    placeholder="Name your Kat"
-                    placeholderTextColor={THEME.textMuted}
-                    onSubmitEditing={saveName}
-                    onBlur={saveName}
-                    returnKeyType="done"
-                    style={s.nameInput}
-                  />
-                  <TouchableOpacity onPress={saveName} style={s.nameSave}><Ionicons name="checkmark" size={20} color="#FFF" /></TouchableOpacity>
-                </View>
-              ) : (
-                <TouchableOpacity onPress={startEdit} activeOpacity={0.8} style={[s.row, { marginTop: 12 }]} accessibilityLabel="Rename your Kat">
-                  <Text style={[s.catName, !catData.name && { color: THEME.textMuted }]}>{catData.name || 'Ur Kat ....'}</Text>
-                  <Ionicons name="pencil" size={14} color={THEME.textMuted} style={{ marginLeft: 8 }} />
-                </TouchableOpacity>
-              )}
-              <Text style={[s.muted, { marginTop: 4 }]}>{MOOD_REACTIONS[activeMood] || 'Tap your Kat to change its mood'}</Text>
-              <View style={{ flexDirection: 'row', marginTop: 14, alignSelf: 'stretch' }}>
-                <TouchableOpacity style={s.feedBtn} onPress={handleFeed} activeOpacity={0.85} accessibilityLabel="Feed Kat">
-                  <Ionicons name="fish" size={16} color={THEME.accent} />
-                  <Text style={[s.btnText, { color: THEME.text, marginLeft: 6 }]}>Feed</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.wardrobeBtn} onPress={() => setShowShop(true)} activeOpacity={0.85}>
-                  <Ionicons name="shirt" size={16} color="#FFF" />
-                  <Text style={s.btnText}>  Wardrobe & Shop</Text>
-                </TouchableOpacity>
-              </View>
-              {feedMsg ? (
-                <Text style={[s.muted, { marginTop: 8, color: feedOk ? THEME.success : THEME.accent, fontWeight: '700', textAlign: 'center' }]}>
-                  {feedMsg}
-                </Text>
-              ) : null}
-            </View>
-
-            {/* Monster Collection */}
-            <View style={s.card}>
-              <View style={s.between}>
-                <View>
-                  <Text style={s.cardTitle}>Monster Collection</Text>
-                  <Text style={s.muted}>{monsterOwnedCount}/{MONSTER_CARDS.length} normal · {monsterHoloCount}/{NON_SECRET_CARDS.length} holo</Text>
-                </View>
-                <View style={s.achMini}>
-                  <Ionicons name="flash" size={18} color="#39E639" />
-                </View>
-              </View>
-              <View style={[s.xpTrack, { marginTop: 10 }]}>
-                <View style={[s.xpFill, { width: `${(monsterOwnedCount / MONSTER_CARDS.length) * 100}%`, backgroundColor: '#39E639' }]} />
-              </View>
-              {rewardPacks > 0 ? (
-                <TouchableOpacity
-                  style={[s.monsterScanBtn, { marginRight: 0, marginTop: 12, backgroundColor: '#16A34A' }]}
-                  onPress={() => onOpenRewardPack && onOpenRewardPack()}
-                  activeOpacity={0.85}
+      {/* 3-Tab Profile Hub Segmented Switcher */}
+      <View
+        style={{
+          flexDirection: 'row',
+          backgroundColor: THEME.surface,
+          borderRadius: 14,
+          padding: 4,
+          marginBottom: 14,
+          borderWidth: 1,
+          borderColor: THEME.border,
+          gap: 4,
+        }}
+      >
+        {[
+          { id: 'profile', label: 'Profile', icon: 'person-outline' },
+          { id: 'kat', label: 'Kat', icon: 'paw-outline' },
+          { id: 'friends', label: 'Friends', icon: 'people-outline', badge: reqCount },
+        ].map((tab) => {
+          const active = subTab === tab.id;
+          return (
+            <TouchableOpacity
+              key={tab.id}
+              onPress={() => setSubTab(tab.id)}
+              activeOpacity={0.85}
+              style={{
+                flex: 1,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingVertical: 10,
+                borderRadius: 10,
+                backgroundColor: active ? THEME.accent : 'transparent',
+                gap: 6,
+              }}
+            >
+              <Ionicons name={tab.icon} size={15} color={active ? '#FFF' : THEME.textMuted} />
+              <Text
+                style={{
+                  color: active ? '#FFF' : THEME.textMuted,
+                  fontSize: 13,
+                  fontWeight: '800',
+                }}
+              >
+                {tab.label}
+              </Text>
+              {tab.badge > 0 ? (
+                <View
+                  style={{
+                    backgroundColor: active ? '#FFF' : THEME.accent,
+                    borderRadius: 999,
+                    minWidth: 18,
+                    height: 18,
+                    paddingHorizontal: 5,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
                 >
-                  <Ionicons name="gift" size={16} color="#FFF" />
-                  <Text style={[s.btnText, { marginLeft: 6 }]}>Open Session Pack ({rewardPacks})</Text>
-                </TouchableOpacity>
-              ) : null}
-              <View style={{ flexDirection: 'row', marginTop: rewardPacks > 0 ? 8 : 14 }}>
-                <TouchableOpacity
-                  style={[s.monsterScanBtn, !canBuyPack && { backgroundColor: THEME.surfaceRaised, opacity: 0.65 }]}
-                  onPress={() => onScanMonster && onScanMonster(balance)}
-                  disabled={!canBuyPack}
-                  activeOpacity={0.85}
-                >
-                  <Ionicons name="flash" size={16} color={canBuyPack ? '#FFF' : THEME.textMuted} />
-                  <Text style={[s.btnText, { marginLeft: 6 }, !canBuyPack && { color: THEME.textMuted }]}>
-                    {cosmo ? 'Open Pack (∞)' : `Buy Pack (${MONSTER_PACK_COST})`}
+                  <Text
+                    style={{
+                      color: active ? THEME.accent : '#FFF',
+                      fontSize: 10,
+                      fontWeight: '900',
+                      ...TABULAR_NUMS,
+                    }}
+                  >
+                    {tab.badge}
                   </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={s.monsterColBtn}
-                  onPress={() => setShowBinder(true)}
-                  activeOpacity={0.85}
-                >
-                  <Ionicons name="albums" size={16} color={THEME.text} />
-                  <Text style={[s.viewAllText, { marginLeft: 6, marginRight: 0 }]}>Collection</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
+                </View>
+              ) : null}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
 
-            {/* Level */}
-            <View style={s.card}>
-              <View style={s.hero}>
-                <View style={s.levelBadge}>
-                  <Text style={s.levelNum}>{profile.level}</Text>
-                  <Text style={s.levelWord}>LEVEL</Text>
-                </View>
-                <Text style={s.heroTitle}>{profile.title.toUpperCase()}</Text>
-                <View style={s.xpTrack}><View style={[s.xpFill, { width: `${Math.min(100, (profile.xpInto / profile.xpSpan) * 100)}%` }]} /></View>
-                <View style={[s.between, { width: '100%', marginTop: 6 }]}>
-                  <Text style={s.muted}>{profile.xpInto} / {profile.xpSpan} XP</Text>
-                  <Text style={s.muted}>{profile.xp.toLocaleString()} total XP</Text>
-                </View>
-              </View>
-              <View style={s.statGrid}>
-                {[['Workouts', profile.stats.sessions], ['Sets', profile.stats.sets], ['kg lifted', fmtNum(profile.stats.volume)],
-                  ['PRs', profile.stats.prs], ['Best streak', `${profile.stats.bestStreak}d`], ['Badges', `${unlocked}/${profile.achievements.length}`]].map(([l, v]) => (
-                  <View key={l} style={s.statCell}><Text style={s.statVal}>{v}</Text><Text style={s.muted}>{l}</Text></View>
-                ))}
-              </View>
-              <Text style={[s.muted, { marginTop: 2 }]}>
-                Earn XP: 10 per set · 50 per workout · 100 per PR · 1 per 100 kg · 5 per log day
-              </Text>
+      {subTab === 'kat' && (
+        <>
+          {/* Kat */}
+          <View style={[s.card, { alignItems: 'center' }]}>
+            <View style={[s.between, { width: '100%' }]}>
+              <View style={[s.coinChip, { alignSelf: 'flex-start' }]}><Coin size={16} /><Text style={s.coinChipText}>{balance}</Text></View>
+              <Text style={s.muted}>+{coinsForLevel(profile.level + 1)} coins at LV {profile.level + 1}</Text>
             </View>
-
-            {/* Streak multiplier */}
-            <View style={s.card}>
-              <View style={s.between}>
-                <View>
-                  <Text style={s.cardTitle}>Streak Bonus</Text>
-                  <Text style={s.muted}>{profile.currentStreak}-day gym streak</Text>
-                </View>
-                <View style={[s.multBig, profile.multiplier > 1 && { borderColor: '#FF9A3D', backgroundColor: withAlpha('#FF9A3D', 0.12) }]}>
-                  <Ionicons name="flame" size={16} color={profile.multiplier > 1 ? '#FF9A3D' : THEME.textMuted} />
-                  <Text style={[s.multBigText, profile.multiplier > 1 && { color: '#FF9A3D' }]}>{fmtMult(profile.multiplier)} XP</Text>
-                </View>
-              </View>
-              <View style={s.tierRow}>
-                {STREAK_TIERS.map((t) => {
-                  const on = profile.currentStreak >= t.days;
-                  return (
-                    <View key={t.days} style={[s.tierCell, on && { borderColor: '#FF9A3D', backgroundColor: withAlpha('#FF9A3D', 0.12) }]}>
-                      <Text style={[s.tierDays, on && { color: THEME.text }]}>{t.days}d</Text>
-                      <Text style={[s.tierMult, on && { color: '#FF9A3D' }]}>{fmtMult(t.mult)}</Text>
-                    </View>
-                  );
-                })}
-              </View>
-              <Text style={[s.muted, { marginTop: 10 }]}>
-                {profile.nextTier
-                  ? `${toNext} more day${toNext === 1 ? '' : 's'} in a row for ${fmtMult(profile.nextTier.mult)} XP. Miss a day and it resets.`
-                  : 'Max streak bonus reached. Legendary.'}
-              </Text>
+            <View style={{ marginTop: 12 }}>
+              <CatView size={196} equipped={catData.equipped} mood={activeMood} onPress={cycleMood} />
             </View>
-
-            {/* Achievements summary */}
-            <View style={s.card}>
-              <View style={s.between}>
-                <Text style={s.cardTitle}>Achievements</Text>
-                <Text style={s.muted}>{unlocked}/{profile.achievements.length} unlocked</Text>
+            {editing ? (
+              <View style={[s.row, { marginTop: 12 }]}>
+                <TextInput
+                  value={draft}
+                  onChangeText={setDraft}
+                  autoFocus
+                  maxLength={16}
+                  placeholder="Name your Kat"
+                  placeholderTextColor={THEME.textMuted}
+                  onSubmitEditing={saveName}
+                  onBlur={saveName}
+                  returnKeyType="done"
+                  style={s.nameInput}
+                />
+                <TouchableOpacity onPress={saveName} style={s.nameSave}><Ionicons name="checkmark" size={20} color="#FFF" /></TouchableOpacity>
               </View>
-              <View style={[s.xpTrack, { marginTop: 10 }]}><View style={[s.xpFill, { width: `${(unlocked / profile.achievements.length) * 100}%` }]} /></View>
-              <View style={[s.row, { marginTop: 12, flexWrap: 'wrap' }]}>
-                {unlockedList.slice(-6).map((a) => (
-                  <View key={a.id} style={s.achMini}><Ionicons name={a.icon} size={18} color={THEME.accent} /></View>
-                ))}
-                {unlocked === 0 ? <Text style={s.muted}>Nothing unlocked yet. Log a workout to start!</Text> : null}
-              </View>
-              {nextUp.map((a) => (
-                <View key={a.id} style={{ marginTop: 12 }}>
-                  <View style={s.between}>
-                    <Text style={s.rankName}>{a.title}</Text>
-                    <Text style={s.achRowCount}>{fmtNum(Math.min(a.value, a.target))}/{fmtNum(a.target)}</Text>
-                  </View>
-                  <Text style={s.muted}>{a.desc}</Text>
-                  <View style={s.barTrack}><View style={[s.barFill, { width: `${Math.min(1, a.value / a.target) * 100}%`, backgroundColor: THEME.accent }]} /></View>
-                </View>
-              ))}
-              <TouchableOpacity style={s.viewAllBtn} onPress={() => setShowAch(true)} activeOpacity={0.85}>
-                <Text style={s.viewAllText}>View all achievements</Text>
-                <Ionicons name="chevron-forward" size={16} color={THEME.text} />
+            ) : (
+              <TouchableOpacity onPress={startEdit} activeOpacity={0.8} style={[s.row, { marginTop: 12 }]} accessibilityLabel="Rename your Kat">
+                <Text style={[s.catName, !catData.name && { color: THEME.textMuted }]}>{catData.name || 'Ur Kat ....'}</Text>
+                <Ionicons name="pencil" size={14} color={THEME.textMuted} style={{ marginLeft: 8 }} />
+              </TouchableOpacity>
+            )}
+            <Text style={[s.muted, { marginTop: 4 }]}>{MOOD_REACTIONS[activeMood] || 'Tap your Kat to change its mood'}</Text>
+            <View style={{ flexDirection: 'row', marginTop: 14, alignSelf: 'stretch' }}>
+              <TouchableOpacity style={s.feedBtn} onPress={handleFeed} activeOpacity={0.85} accessibilityLabel="Feed Kat">
+                <Ionicons name="fish" size={16} color={THEME.accent} />
+                <Text style={[s.btnText, { color: THEME.text, marginLeft: 6 }]}>Feed</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={s.wardrobeBtn} onPress={() => setShowShop(true)} activeOpacity={0.85}>
+                <Ionicons name="shirt" size={16} color="#FFF" />
+                <Text style={s.btnText}>  Wardrobe & Shop</Text>
               </TouchableOpacity>
             </View>
+            {feedMsg ? (
+              <Text style={[s.muted, { marginTop: 8, color: feedOk ? THEME.success : THEME.accent, fontWeight: '700', textAlign: 'center' }]}>
+                {feedMsg}
+              </Text>
+            ) : null}
+          </View>
 
-            <View style={s.card}>
-              <Text style={s.cardTitle}>Theme</Text>
-              <Text style={s.muted}>Accent palette</Text>
-              <View style={s.themeRow}>
-                {Object.keys(THEMES).map((k) => (
-                  <View key={k} style={s.themeBtn}>
-                    <TouchableOpacity
-                      style={[s.themeBox, getActiveThemeKey() === k && { borderColor: THEMES[k].colors.accent }]}
-                      onPress={() => pick(k)}
-                    >
-                      <View style={[s.themeSwatch, { backgroundColor: THEMES[k].colors.accent }]} />
-                      <View style={[s.themeSwatch, { backgroundColor: THEMES[k].colors.accentAlt, marginLeft: -8 }]} />
-                      <Text style={{ color: THEME.text, fontWeight: '700', fontSize: 12, marginLeft: 8, flex: 1 }}>{THEMES[k].name}</Text>
-                    </TouchableOpacity>
-                  </View>
-                ))}
+          {/* Monster Collection */}
+          <View style={s.card}>
+            <View style={s.between}>
+              <View>
+                <Text style={s.cardTitle}>Monster Collection</Text>
+                <Text style={s.muted}>{monsterOwnedCount}/{MONSTER_CARDS.length} normal · {monsterHoloCount}/{NON_SECRET_CARDS.length} holo</Text>
               </View>
-              {themeMsg ? <Text style={[s.muted, { marginTop: 8 }]}>{themeMsg}</Text> : null}
+              <View style={s.achMini}>
+                <Ionicons name="flash" size={18} color="#39E639" />
+              </View>
             </View>
+            <View style={[s.xpTrack, { marginTop: 10 }]}>
+              <View style={[s.xpFill, { width: `${(monsterOwnedCount / MONSTER_CARDS.length) * 100}%`, backgroundColor: '#39E639' }]} />
+            </View>
+            {rewardPacks > 0 ? (
+              <TouchableOpacity
+                style={[s.monsterScanBtn, { marginRight: 0, marginTop: 12, backgroundColor: '#16A34A' }]}
+                onPress={() => onOpenRewardPack && onOpenRewardPack()}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="gift" size={16} color="#FFF" />
+                <Text style={[s.btnText, { marginLeft: 6 }]}>Open Session Pack ({rewardPacks})</Text>
+              </TouchableOpacity>
+            ) : null}
+            <View style={{ flexDirection: 'row', marginTop: rewardPacks > 0 ? 8 : 14 }}>
+              <TouchableOpacity
+                style={[s.monsterScanBtn, !canBuyPack && { backgroundColor: THEME.surfaceRaised, opacity: 0.65 }]}
+                onPress={() => onScanMonster && onScanMonster(balance)}
+                disabled={!canBuyPack}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="flash" size={16} color={canBuyPack ? '#FFF' : THEME.textMuted} />
+                <Text style={[s.btnText, { marginLeft: 6 }, !canBuyPack && { color: THEME.textMuted }]}>
+                  {cosmo ? 'Open Pack (∞)' : `Buy Pack (${MONSTER_PACK_COST})`}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={s.monsterColBtn}
+                onPress={() => setShowBinder(true)}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="albums" size={16} color={THEME.text} />
+                <Text style={[s.viewAllText, { marginLeft: 6, marginRight: 0 }]}>Collection</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </>
+      )}
+
+      {subTab === 'friends' && (
+        <FriendsTab
+          userId={authUser?.id}
+          friends={friends}
+          incomingRequests={incomingRequests}
+          outgoingRequests={outgoingRequests}
+          loadingFriends={loadingFriends}
+          onRefreshFriends={onRefreshFriends}
+        />
+      )}
+
+      {subTab === 'profile' && (
+        <>
+          {/* Cloud Account Management Card */}
+          {isSupabaseConfigured && authUser ? (
             <View style={s.card}>
-              <Text style={s.cardTitle}>Enter Code</Text>
-              <Text style={s.muted}>Have a secret code? Enter it below</Text>
-              <View style={[s.row, { marginTop: 10 }]}>
+              <View style={s.between}>
+                <View style={{ flex: 1, minWidth: 0, marginRight: 10 }}>
+                  <View style={[s.row, { flexWrap: 'wrap', gap: 6 }]}>
+                    <Text style={[s.cardTitle, { fontSize: 17, flexShrink: 1 }]} numberOfLines={1}>@{currentUsername}</Text>
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        backgroundColor: 'rgba(34,197,94,0.12)',
+                        borderRadius: 999,
+                        paddingHorizontal: 8,
+                        paddingVertical: 2,
+                        borderWidth: 1,
+                        borderColor: 'rgba(34,197,94,0.3)',
+                        gap: 4,
+                      }}
+                    >
+                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: THEME.success }} />
+                      <Text style={{ color: THEME.success, fontSize: 10, fontWeight: '800' }}>
+                        {syncStatus === 'syncing' ? 'SYNCING' : 'CLOUD SYNCED'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={[s.muted, { marginTop: 3 }]}>
+                    {lastSyncedAt
+                      ? `Last synced ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                      : 'Automatic backup active'}
+                    {!usernameCooldown.allowed ? ` · Rename in ${usernameCooldown.label}` : ''}
+                  </Text>
+                </View>
+                {onManualSync ? (
+                  <TouchableOpacity
+                    onPress={onManualSync}
+                    style={{
+                      backgroundColor: THEME.surfaceLight,
+                      borderRadius: 10,
+                      padding: 8,
+                      borderWidth: 1,
+                      borderColor: THEME.border,
+                    }}
+                    accessibilityLabel="Sync now"
+                  >
+                    <Ionicons name="cloud-upload-outline" size={16} color={THEME.accent} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+
+              {accountSuccessMsg ? (
+                <Text style={{ color: THEME.success, fontSize: 12, fontWeight: '700', marginTop: 8 }}>
+                  {accountSuccessMsg}
+                </Text>
+              ) : null}
+
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                <TouchableOpacity
+                  onPress={openUsernameModal}
+                  activeOpacity={0.85}
+                  style={{
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: THEME.surfaceLight,
+                    borderWidth: 1,
+                    borderColor: THEME.borderStrong,
+                    borderRadius: 10,
+                    paddingVertical: 10,
+                    gap: 6,
+                  }}
+                >
+                  <Ionicons name="at-outline" size={15} color={THEME.text} />
+                  <Text style={{ color: THEME.text, fontSize: 12.5, fontWeight: '800' }}>Username</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => {
+                    setNewPass('');
+                    setConfirmNewPass('');
+                    setPasswordErr('');
+                    setPasswordModalVisible(true);
+                  }}
+                  activeOpacity={0.85}
+                  style={{
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: THEME.surfaceLight,
+                    borderWidth: 1,
+                    borderColor: THEME.borderStrong,
+                    borderRadius: 10,
+                    paddingVertical: 10,
+                    gap: 6,
+                  }}
+                >
+                  <Ionicons name="key-outline" size={15} color={THEME.text} />
+                  <Text style={{ color: THEME.text, fontSize: 12.5, fontWeight: '800' }}>Password</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={confirmLogout}
+                  activeOpacity={0.85}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                    borderWidth: 1,
+                    borderColor: 'rgba(239, 68, 68, 0.3)',
+                    borderRadius: 10,
+                    paddingVertical: 10,
+                    paddingHorizontal: 14,
+                    gap: 5,
+                  }}
+                >
+                  <Ionicons name="log-out-outline" size={15} color="#EF4444" />
+                  <Text style={{ color: '#EF4444', fontSize: 12.5, fontWeight: '800' }}>Log Out</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : null}
+
+          {/* Level */}
+          <View style={s.card}>
+            <View style={s.hero}>
+              <View style={s.levelBadge}>
+                <Text style={s.levelNum}>{profile.level}</Text>
+                <Text style={s.levelWord}>LEVEL</Text>
+              </View>
+              <Text style={s.heroTitle}>{profile.title.toUpperCase()}</Text>
+              <View style={s.xpTrack}><View style={[s.xpFill, { width: `${Math.min(100, (profile.xpInto / profile.xpSpan) * 100)}%` }]} /></View>
+              <View style={[s.between, { width: '100%', marginTop: 6 }]}>
+                <Text style={s.muted}>{profile.xpInto} / {profile.xpSpan} XP</Text>
+                <Text style={s.muted}>{profile.xp.toLocaleString()} total XP</Text>
+              </View>
+            </View>
+            <View style={s.statGrid}>
+              {[['Workouts', profile.stats.sessions], ['Sets', profile.stats.sets], ['kg lifted', fmtNum(profile.stats.volume)],
+                ['PRs', profile.stats.prs], ['Best streak', `${profile.stats.bestStreak}d`], ['Badges', `${unlocked}/${profile.achievements.length}`]].map(([l, v]) => (
+                <View key={l} style={s.statCell}><Text style={s.statVal}>{v}</Text><Text style={s.muted}>{l}</Text></View>
+              ))}
+            </View>
+            <Text style={[s.muted, { marginTop: 2 }]}>
+              Earn XP: 10 per set · 50 per workout · 100 per PR · 1 per 100 kg · 5 per log day
+            </Text>
+          </View>
+
+          {/* Streak multiplier */}
+          <View style={s.card}>
+            <View style={s.between}>
+              <View>
+                <Text style={s.cardTitle}>Streak Bonus</Text>
+                <Text style={s.muted}>{profile.currentStreak}-day gym streak</Text>
+              </View>
+              <View style={[s.multBig, profile.multiplier > 1 && { borderColor: '#FF9A3D', backgroundColor: withAlpha('#FF9A3D', 0.12) }]}>
+                <Ionicons name="flame" size={16} color={profile.multiplier > 1 ? '#FF9A3D' : THEME.textMuted} />
+                <Text style={[s.multBigText, profile.multiplier > 1 && { color: '#FF9A3D' }]}>{fmtMult(profile.multiplier)} XP</Text>
+              </View>
+            </View>
+            <View style={s.tierRow}>
+              {STREAK_TIERS.map((t) => {
+                const on = profile.currentStreak >= t.days;
+                return (
+                  <View key={t.days} style={[s.tierCell, on && { borderColor: '#FF9A3D', backgroundColor: withAlpha('#FF9A3D', 0.12) }]}>
+                    <Text style={[s.tierDays, on && { color: THEME.text }]}>{t.days}d</Text>
+                    <Text style={[s.tierMult, on && { color: '#FF9A3D' }]}>{fmtMult(t.mult)}</Text>
+                  </View>
+                );
+              })}
+            </View>
+            <Text style={[s.muted, { marginTop: 10 }]}>
+              {profile.nextTier
+                ? `${toNext} more day${toNext === 1 ? '' : 's'} in a row for ${fmtMult(profile.nextTier.mult)} XP. Miss a day and it resets.`
+                : 'Max streak bonus reached. Legendary.'}
+            </Text>
+          </View>
+
+          {/* Achievements summary */}
+          <View style={s.card}>
+            <View style={s.between}>
+              <Text style={s.cardTitle}>Achievements</Text>
+              <Text style={s.muted}>{unlocked}/{profile.achievements.length} unlocked</Text>
+            </View>
+            <View style={[s.xpTrack, { marginTop: 10 }]}><View style={[s.xpFill, { width: `${(unlocked / profile.achievements.length) * 100}%` }]} /></View>
+            <View style={[s.row, { marginTop: 12, flexWrap: 'wrap' }]}>
+              {unlockedList.slice(-6).map((a) => (
+                <View key={a.id} style={s.achMini}><Ionicons name={a.icon} size={18} color={THEME.accent} /></View>
+              ))}
+              {unlocked === 0 ? <Text style={s.muted}>Nothing unlocked yet. Log a workout to start!</Text> : null}
+            </View>
+            {nextUp.map((a) => (
+              <View key={a.id} style={{ marginTop: 12 }}>
+                <View style={s.between}>
+                  <Text style={s.rankName}>{a.title}</Text>
+                  <Text style={s.achRowCount}>{fmtNum(Math.min(a.value, a.target))}/{fmtNum(a.target)}</Text>
+                </View>
+                <Text style={s.muted}>{a.desc}</Text>
+                <View style={s.barTrack}><View style={[s.barFill, { width: `${Math.min(1, a.value / a.target) * 100}%`, backgroundColor: THEME.accent }]} /></View>
+              </View>
+            ))}
+            <TouchableOpacity style={s.viewAllBtn} onPress={() => setShowAch(true)} activeOpacity={0.85}>
+              <Text style={s.viewAllText}>View all achievements</Text>
+              <Ionicons name="chevron-forward" size={16} color={THEME.text} />
+            </TouchableOpacity>
+          </View>
+
+          <View style={s.card}>
+            <Text style={s.cardTitle}>Theme</Text>
+            <Text style={s.muted}>Accent palette</Text>
+            <View style={s.themeRow}>
+              {Object.keys(THEMES).map((k) => (
+                <View key={k} style={s.themeBtn}>
+                  <TouchableOpacity
+                    style={[s.themeBox, getActiveThemeKey() === k && { borderColor: THEMES[k].colors.accent }]}
+                    onPress={() => pick(k)}
+                  >
+                    <View style={[s.themeSwatch, { backgroundColor: THEMES[k].colors.accent }]} />
+                    <View style={[s.themeSwatch, { backgroundColor: THEMES[k].colors.accentAlt, marginLeft: -8 }]} />
+                    <Text style={{ color: THEME.text, fontWeight: '700', fontSize: 12, marginLeft: 8, flex: 1 }}>{THEMES[k].name}</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+            {themeMsg ? <Text style={[s.muted, { marginTop: 8 }]}>{themeMsg}</Text> : null}
+          </View>
+
+          <View style={s.card}>
+            <Text style={s.cardTitle}>Enter Code</Text>
+            <Text style={s.muted}>Have a secret code? Enter it below</Text>
+            <View style={[s.row, { marginTop: 10 }]}>
+              <TextInput
+                value={codeInput}
+                onChangeText={(t) => { setCodeInput(t); if (codeMsg) setCodeMsg(''); }}
+                placeholder="Enter code..."
+                placeholderTextColor={THEME.textMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="done"
+                onSubmitEditing={() => {
+                  if (!onRedeemCode) return;
+                  const res = onRedeemCode(codeInput);
+                  if (res?.msg) setCodeMsg(res.msg);
+                  if (res?.ok) setCodeInput('');
+                }}
+                style={[s.nameInput, { flex: 1, minWidth: 0, textAlign: 'left', fontSize: 14 }]}
+              />
+              <TouchableOpacity
+                onPress={() => {
+                  if (!onRedeemCode) return;
+                  const res = onRedeemCode(codeInput);
+                  if (res?.msg) setCodeMsg(res.msg);
+                  if (res?.ok) setCodeInput('');
+                }}
+                style={[s.buyBtn, { marginLeft: 8, paddingVertical: 10, paddingHorizontal: 16 }]}
+                activeOpacity={0.85}
+              >
+                <Text style={s.buyBtnText}>Redeem</Text>
+              </TouchableOpacity>
+            </View>
+            {codeMsg ? <Text style={[s.muted, { marginTop: 8, color: THEME.accent }]}>{codeMsg}</Text> : null}
+          </View>
+
+          <ImportWorkoutsCard
+            existingHistory={history}
+            existingExercises={exercisePool}
+            onConfirmImport={onImportWorkouts}
+            lastImportBanner={lastImportBanner}
+          />
+        </>
+      )}
+
+      {/* Change Username Modal (1x per week cooldown + confirmation) */}
+      <Modal visible={usernameModalVisible} animationType="fade" transparent onRequestClose={() => setUsernameModalVisible(false)}>
+        <View style={s.overlay}>
+          <View style={[s.card, { maxWidth: 380, width: '100%', alignSelf: 'center' }]}>
+            <View style={s.between}>
+              <Text style={s.sheetTitle}>Change Username</Text>
+              <TouchableOpacity onPress={() => setUsernameModalVisible(false)} style={{ padding: 4 }}>
+                <Ionicons name="close" size={22} color={THEME.text} />
+              </TouchableOpacity>
+            </View>
+            <Text style={[s.muted, { marginTop: 6, lineHeight: 18 }]}>
+              Current: <Text style={{ color: THEME.text, fontWeight: '800' }}>@{currentUsername}</Text>. Usernames can be changed once every 7 days.
+            </Text>
+
+            {!usernameCooldown.allowed ? (
+              <View style={{ marginTop: 12, padding: 12, borderRadius: 10, backgroundColor: THEME.accentMuted, borderWidth: 1, borderColor: THEME.accent }}>
+                <Text style={{ color: THEME.accent, fontSize: 12.5, fontWeight: '800' }}>
+                  Cooldown active — next change available in {usernameCooldown.label}.
+                </Text>
+              </View>
+            ) : usernameConfirmStep ? (
+              <View style={{ marginTop: 14 }}>
+                <Text style={{ color: THEME.text, fontSize: 13.5, lineHeight: 20 }}>
+                  Confirm changing username from{' '}
+                  <Text style={{ fontWeight: '900' }}>@{currentUsername}</Text> to{' '}
+                  <Text style={{ fontWeight: '900', color: THEME.accent }}>@{newUsernameDraft.trim()}</Text>?
+                  {'\n'}You won't be able to change it again for 7 days.
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+                  <TouchableOpacity
+                    style={[s.btn, { backgroundColor: THEME.surfaceLight }]}
+                    onPress={() => setUsernameConfirmStep(false)}
+                    disabled={accountBusy}
+                  >
+                    <Text style={s.btnText}>Back</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[s.btn, { backgroundColor: THEME.accent }]}
+                    onPress={handleConfirmUsernameChange}
+                    disabled={accountBusy}
+                  >
+                    {accountBusy ? <ActivityIndicator color="#FFF" size="small" /> : <Text style={s.btnText}>Confirm Change</Text>}
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : (
+              <>
                 <TextInput
-                  value={codeInput}
-                  onChangeText={(t) => { setCodeInput(t); if (codeMsg) setCodeMsg(''); }}
-                  placeholder="Enter code..."
+                  value={newUsernameDraft}
+                  onChangeText={(t) => { setNewUsernameDraft(t); if (usernameErr) setUsernameErr(''); }}
+                  placeholder="New username"
                   placeholderTextColor={THEME.textMuted}
                   autoCapitalize="none"
                   autoCorrect={false}
-                  returnKeyType="done"
-                  onSubmitEditing={() => {
-                    if (!onRedeemCode) return;
-                    const res = onRedeemCode(codeInput);
-                    if (res?.msg) setCodeMsg(res.msg);
-                    if (res?.ok) setCodeInput('');
-                  }}
-                  style={[s.nameInput, { flex: 1, minWidth: 0, textAlign: 'left', fontSize: 14 }]}
+                  maxLength={20}
+                  style={[s.nameInput, { marginTop: 14, textAlign: 'left', fontSize: 16 }]}
                 />
+                {usernameErr ? <Text style={{ color: '#EF4444', fontSize: 12, marginTop: 8, fontWeight: '700' }}>{usernameErr}</Text> : null}
                 <TouchableOpacity
-                  onPress={() => {
-                    if (!onRedeemCode) return;
-                    const res = onRedeemCode(codeInput);
-                    if (res?.msg) setCodeMsg(res.msg);
-                    if (res?.ok) setCodeInput('');
-                  }}
-                  style={[s.buyBtn, { marginLeft: 8, paddingVertical: 10, paddingHorizontal: 16 }]}
-                  activeOpacity={0.85}
+                  style={[s.buyBtn, { marginTop: 14 }]}
+                  onPress={handlePrepareUsernameConfirm}
                 >
-                  <Text style={s.buyBtnText}>Redeem</Text>
+                  <Text style={s.buyBtnText}>Continue</Text>
                 </TouchableOpacity>
-              </View>
-              {codeMsg ? <Text style={[s.muted, { marginTop: 8, color: THEME.accent }]}>{codeMsg}</Text> : null}
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Change Password Modal */}
+      <Modal visible={passwordModalVisible} animationType="fade" transparent onRequestClose={() => setPasswordModalVisible(false)}>
+        <View style={s.overlay}>
+          <View style={[s.card, { maxWidth: 380, width: '100%', alignSelf: 'center' }]}>
+            <View style={s.between}>
+              <Text style={s.sheetTitle}>Change Password</Text>
+              <TouchableOpacity onPress={() => setPasswordModalVisible(false)} style={{ padding: 4 }}>
+                <Ionicons name="close" size={22} color={THEME.text} />
+              </TouchableOpacity>
             </View>
-            <ImportWorkoutsCard
-              existingHistory={history}
-              existingExercises={exercisePool}
-              onConfirmImport={onImportWorkouts}
-              lastImportBanner={lastImportBanner}
+            <TextInput
+              value={newPass}
+              onChangeText={(t) => { setNewPass(t); if (passwordErr) setPasswordErr(''); }}
+              placeholder="New password (min 6 chars)"
+              placeholderTextColor={THEME.textMuted}
+              secureTextEntry
+              autoCapitalize="none"
+              style={[s.nameInput, { marginTop: 14, textAlign: 'left', fontSize: 16 }]}
             />
+            <TextInput
+              value={confirmNewPass}
+              onChangeText={(t) => { setConfirmNewPass(t); if (passwordErr) setPasswordErr(''); }}
+              placeholder="Confirm new password"
+              placeholderTextColor={THEME.textMuted}
+              secureTextEntry
+              autoCapitalize="none"
+              style={[s.nameInput, { marginTop: 10, textAlign: 'left', fontSize: 16 }]}
+            />
+            {passwordErr ? <Text style={{ color: '#EF4444', fontSize: 12, marginTop: 8, fontWeight: '700' }}>{passwordErr}</Text> : null}
+            <TouchableOpacity
+              style={[s.buyBtn, { marginTop: 14 }]}
+              onPress={handleConfirmPasswordChange}
+              disabled={accountBusy}
+            >
+              {accountBusy ? <ActivityIndicator color="#FFF" size="small" /> : <Text style={s.buyBtnText}>Update Password</Text>}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       <AchievementsModal visible={showAch} onClose={() => setShowAch(false)} achievements={profile.achievements} />
       <WardrobeModal visible={showShop} onClose={() => setShowShop(false)} cat={catData} onCatChange={(c) => onCatChange && onCatChange(c)} balance={balance} />
       <MonsterBinderModal visible={showBinder} onClose={() => setShowBinder(false)} monsterState={mState} />
@@ -1357,14 +1819,14 @@ export function buildSessionSummary(session, dateStr, prCount) {
     const ps = performedSets(ex.sets);
     let top = null;
     ps.forEach((st) => {
-      const w = parseFloat(st.weight) || 0; const r = parseInt(st.reps, 10) || 0;
+      const w = parseDecimal(st.weight, 0); const r = parseDecimal(st.reps, 0);
       if (!top || w > top.w || (w === top.w && r > top.r)) top = { w, r };
     });
     return { name: ex.name, sets: ps.length, top };
   }).filter((e) => e.sets > 0);
   let volume = 0; let sets = 0;
   (session.exercises || []).forEach((ex) => performedSets(ex.sets).forEach((st) => {
-    sets += 1; volume += (parseFloat(st.weight) || 0) * (parseInt(st.reps, 10) || 0);
+    sets += 1; volume += parseDecimal(st.weight, 0) * parseDecimal(st.reps, 0);
   }));
   const secs = session.durationSeconds || 0;
   const duration = secs >= 3600 ? `${Math.floor(secs / 3600)}h ${Math.floor((secs % 3600) / 60)}m` : secs >= 60 ? `${Math.floor(secs / 60)} min` : '--';
@@ -1373,7 +1835,7 @@ export function buildSessionSummary(session, dateStr, prCount) {
 
 const shareText = (d, extra) =>
   `${d.title} · ${d.dateStr}\n${d.sets} sets · ${fmtNum(d.volume)} kg · ${d.duration}${d.prCount ? ` · ${d.prCount} PR${d.prCount > 1 ? 's' : ''}` : ''}\n` +
-  d.exercises.slice(0, 6).map((e) => `• ${e.name}: ${e.top ? `${fmtKg(e.top.w)}kg × ${e.top.r}` : `${e.sets} sets`}`).join('\n') +
+  d.exercises.slice(0, 6).map((e) => `• ${e.name}: ${e.top ? `${formatCommaDecimal(e.top.w)}kg × ${formatCommaDecimal(e.top.r)}` : `${e.sets} sets`}`).join('\n') +
   `\n${extra}\nTracked with KatTracker`;
 
 // Draw the card on a canvas (web) and share / download it as a PNG
@@ -1402,7 +1864,7 @@ const exportCardImage = async (d, xpLine, levelLine) => {
     const y = 610 + i * 70;
     g.fillStyle = '#E5E5F0'; font(600, 38); g.fillText(e.name.slice(0, 28), 80, y);
     g.fillStyle = THEME.accentAlt; font(800, 38); g.textAlign = 'right';
-    g.fillText(e.top ? `${fmtKg(e.top.w)} kg × ${e.top.r}` : `${e.sets} sets`, W - 80, y); g.textAlign = 'left';
+    g.fillText(e.top ? `${formatCommaDecimal(e.top.w)} kg × ${formatCommaDecimal(e.top.r)}` : `${e.sets} sets`, W - 80, y); g.textAlign = 'left';
   });
   const by = 610 + exRows * 70 + 40;
   g.fillStyle = THEME.accent; font(900, 48); g.fillText(xpLine, 80, by + 30);
@@ -1449,7 +1911,7 @@ export function WorkoutCompleteModal({ data, onClose, onOpenRewardPack }) {
             {summary.exercises.slice(0, 6).map((e) => (
               <View key={e.name} style={s.shareExRow}>
                 <Text style={s.shareExName} numberOfLines={1}>{e.name}</Text>
-                <Text style={s.shareExVal}>{e.top ? `${fmtKg(e.top.w)} kg × ${e.top.r}` : `${e.sets} sets`}</Text>
+                <Text style={s.shareExVal}>{e.top ? `${formatCommaDecimal(e.top.w)} kg × ${formatCommaDecimal(e.top.r)}` : `${e.sets} sets`}</Text>
               </View>
             ))}
             <View style={s.shareDivider} />

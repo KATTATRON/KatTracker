@@ -1,8 +1,44 @@
-// Injects home-screen (PWA) icon/meta tags & fonts into the exported index.html
+// Injects PWA meta/fonts and ensures public Supabase runtime config fallback from Vercel/env vars into dist/index.html
 const fs = require('fs');
+const path = require('path');
+
+// Load .env.local if present for local static exports
+const envLocalPath = path.join(__dirname, '..', '.env.local');
+if (fs.existsSync(envLocalPath)) {
+  const lines = fs.readFileSync(envLocalPath, 'utf8').split(/\r?\n/);
+  lines.forEach((line) => {
+    const m = line.match(/^\s*([A-Za-z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (!m) return;
+    const key = m[1];
+    let val = m[2].trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    if (!process.env[key]) process.env[key] = val;
+  });
+}
+
+const supabaseUrl =
+  process.env.EXPO_PUBLIC_SUPABASE_URL ||
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||
+  process.env.VITE_SUPABASE_URL ||
+  process.env.SUPABASE_URL ||
+  '';
+const supabaseAnonKey =
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  process.env.VITE_SUPABASE_ANON_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  '';
+
 const file = 'dist/index.html';
 let html = fs.readFileSync(file, 'utf8');
+const envScript = `<script>window.__KAT_ENV__=${JSON.stringify({
+  SUPABASE_URL: supabaseUrl,
+  SUPABASE_ANON_KEY: supabaseAnonKey
+})};</script>`;
 const tags = `
+${envScript}
 <style>html,body{background:#090A0F;font-family:"Plus Jakarta Sans","Inter",system-ui,-apple-system,sans-serif;}input,textarea{font-size:16px;}</style>
 <title>KatTracker</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
