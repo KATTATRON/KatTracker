@@ -129,6 +129,31 @@ $$;
 
 grant execute on function public.find_user_by_username(text) to authenticated;
 
+-- Helper: alphabetical prefix search for adding friends (returns id, username, level, xp only)
+create or replace function public.search_users_by_prefix(p_query text, p_limit integer default 12)
+returns table (
+  id uuid,
+  username text,
+  level integer,
+  xp integer
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p.id, p.username, p.level, p.xp
+  from public.profiles p
+  where auth.uid() is not null
+    and p.id <> auth.uid()
+    and length(trim(coalesce(p_query, ''))) > 0
+    and p.username ilike (replace(replace(replace(trim(p_query), '\', '\\'), '%', '\%'), '_', '\_') || '%')
+  order by lower(p.username) asc
+  limit least(greatest(coalesce(p_limit, 12), 1), 30);
+$$;
+
+grant execute on function public.search_users_by_prefix(text, integer) to authenticated;
+
 -- Helper: fetch pending incoming & outgoing friend requests with requester/addressee basic info
 create or replace function public.list_pending_friend_requests()
 returns table (

@@ -457,6 +457,17 @@ const STORAGE_KEYS = {
 const IMPORT_POPUP_VERSION = '2026-12-20-importer-ranks-v2';
 
 const CURRENT_UPDATE = {
+  id: '2026-12-21-patch-2.0.6-friend-search-banner',
+  version: '2.0.6',
+  badge: 'PATCH 2.0.6',
+  title: 'Friend Search & Request Banner',
+  items: [
+    { icon: 'search-outline', text: 'Alphabetical Friend Suggestions: typing any letter (like "a") recommends registered users in A–Z order so you can add friends fast' },
+    { icon: 'notifications-outline', text: 'Top Friend Request Banner: shows "You have 1 / 2 friend requests" at the top of the main page when someone adds you' }
+  ]
+};
+
+const PATCH_2_0_5_UPDATE = {
   id: '2026-12-21-patch-2.0.5-history-rounddecimal',
   version: '2.0.5',
   badge: 'PATCH 2.0.5',
@@ -524,6 +535,7 @@ const PATCH_2_0_UPDATE = {
 
 const UPDATE_HISTORY = [
   CURRENT_UPDATE,
+  PATCH_2_0_5_UPDATE,
   PATCH_2_0_4_UPDATE,
   PATCH_2_0_3_UPDATE,
   PATCH_2_0_2_UPDATE,
@@ -2630,6 +2642,15 @@ function KatTrackerApp() {
       cancelled = true;
     };
   }, [loading, authReady, authUser?.id]);
+
+  // Periodically refresh friends & incoming request count while signed in
+  useEffect(() => {
+    if (!isSupabaseConfigured || !authUser?.id) return undefined;
+    const intervalId = setInterval(() => {
+      refreshFriendsState();
+    }, 45000);
+    return () => clearInterval(intervalId);
+  }, [authUser?.id, refreshFriendsState]);
 
   // Debounced auto-sync to Supabase whenever user data changes while signed in
   useEffect(() => {
@@ -5084,7 +5105,7 @@ function KatTrackerApp() {
               accessibilityLabel="Open update log"
             >
               <Ionicons name="sparkles-outline" size={12} color={THEME.accent} />
-              <Text style={styles.topUpdatePillText}>Patch 2.0.5</Text>
+              <Text style={styles.topUpdatePillText}>Patch 2.0.6</Text>
             </TouchableOpacity>
 
             {(workoutStartedAt || isSpontaneousMode || isGymDayChecked) ? (
@@ -5187,7 +5208,7 @@ function KatTrackerApp() {
               accessibilityLabel="Open update log"
             >
               <Ionicons name="sparkles-outline" size={11} color={THEME.accent} />
-              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.0.5</Text>
+              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.0.6</Text>
             </TouchableOpacity>
 
             {(workoutStartedAt || ((isSpontaneousMode || isGymDayChecked) && workoutElapsedSeconds > 0)) ? (
@@ -5212,6 +5233,28 @@ function KatTrackerApp() {
           </View>
         </View>
       )}
+
+      {incomingRequests.length > 0 ? (
+        <TouchableOpacity
+          style={styles.friendReqTopBanner}
+          activeOpacity={0.85}
+          onPress={() => {
+            haptic(8);
+            setProfileSubTab('friends');
+            setCurrentTab('profile');
+          }}
+        >
+          <View style={styles.friendReqTopBannerIcon}>
+            <Ionicons name="person-add" size={14} color="#FFF" />
+          </View>
+          <Text style={styles.friendReqTopBannerText}>
+            {incomingRequests.length === 1
+              ? 'You have 1 friend request'
+              : `You have ${incomingRequests.length} friend requests`}
+          </Text>
+          <Text style={styles.friendReqTopBannerAction}>View →</Text>
+        </TouchableOpacity>
+      ) : null}
 
       <PRBanner banner={prBanner} />
       <View style={[styles.workspaceBody, isWide && styles.workspaceBodyWide]}>
@@ -7529,7 +7572,7 @@ function KatTrackerApp() {
                   <Text style={{ color: THEME.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>UPDATE LOG</Text>
                 </View>
                 <Text style={{ color: THEME.textMuted, fontSize: 12, fontWeight: '700', marginLeft: 8 }}>
-                  v2.0.5 · Scroll history
+                  v2.0.6 · Scroll history
                 </Text>
               </View>
               <TouchableOpacity onPress={dismissUpdateLog} style={{ padding: 4 }} accessibilityLabel="Close update log">
@@ -11774,6 +11817,40 @@ const buildStyles = () => StyleSheet.create({
     fontSize: 8,
     fontWeight: '900',
     ...TABULAR_NUMS,
+  },
+  friendReqTopBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 14,
+    marginTop: 8,
+    marginBottom: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 107, 44, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 107, 44, 0.42)',
+  },
+  friendReqTopBannerIcon: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: THEME.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 9,
+  },
+  friendReqTopBannerText: {
+    flex: 1,
+    color: THEME.text,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  friendReqTopBannerAction: {
+    color: THEME.accent,
+    fontSize: 12,
+    fontWeight: '800',
+    marginLeft: 8,
   },
 });
 

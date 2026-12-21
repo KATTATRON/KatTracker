@@ -586,6 +586,18 @@ export async function searchUserByExactUsername(username) {
   return Array.isArray(data) && data.length > 0 ? data[0] : null;
 }
 
+export async function searchUsersByPrefix(query, limit = 12) {
+  if (!supabase) throw new Error('Cloud sync is not configured.');
+  const clean = normalizeUsername(query);
+  if (!clean) return [];
+  const { data, error } = await supabase.rpc('search_users_by_prefix', {
+    p_query: clean,
+    p_limit: limit,
+  });
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+}
+
 export async function fetchFriendsAndRequests(userId) {
   if (!supabase || !userId) return { friends: [], incoming: [], outgoing: [] };
 

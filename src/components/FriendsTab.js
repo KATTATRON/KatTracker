@@ -29,6 +29,7 @@ import {
   removeFriendshipById,
   respondToFriendRequest,
   searchUserByExactUsername,
+  searchUsersByPrefix,
   sendFriendRequestToUser,
 } from '../utils/supabaseClient';
 
@@ -63,23 +64,34 @@ export function FriendsTab({
 }) {
   const [searchText, setSearchText] = useState('');
   const [searching, setSearching] = useState(false);
-  const [searchResult, setSearchResult] = useState(null);
+  const [searchResults, setSearchResults] = useState([]);
   const [searchMessage, setSearchMessage] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const [selectedFriend, setSelectedFriend] = useState(null);
 
-  const handleSearch = async () => {
-    const q = searchText.trim();
-    if (!q) return;
+  const runUserSearch = async (rawQuery, isSubmit = false) => {
+    const q = String(rawQuery || '').trim();
+    if (!q) {
+      setSearchResults([]);
+      if (!isSubmit) setSearchMessage('');
+      return;
+    }
     setSearching(true);
-    setSearchResult(null);
-    setSearchMessage('');
+    if (isSubmit) setSearchMessage('');
     try {
-      const hit = await searchUserByExactUsername(q);
-      if (!hit) {
-        setSearchMessage(`No user found with exact username "${q}".`);
+      let hits = [];
+      try {
+        hits = await searchUsersByPrefix(q, 15);
+      } catch {
+        const exact = await searchUserByExactUsername(q);
+        hits = exact ? [exact] : [];
+      }
+      hits.sort((a, b) => String(a?.username || '').localeCompare(String(b?.username || ''), undefined, { sensitivity: 'base' }));
+      setSearchResults(hits);
+      if (hits.length === 0) {
+        setSearchMessage(`No registered users starting with "${q}".`);
       } else {
-        setSearchResult(hit);
+        setSearchMessage('');
       }
     } catch (e) {
       setSearchMessage(e?.message || 'Search failed.');
@@ -88,13 +100,27 @@ export function FriendsTab({
     }
   };
 
+  useEffect(() => {
+    const q = searchText.trim();
+    if (!q) {
+      setSearchResults([]);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      runUserSearch(q, false);
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [searchText]);
+
+  const handleSearch = () => runUserSearch(searchText, true);
+
   const handleAddFriend = async (targetUser) => {
     if (!targetUser?.id) return;
     setActionBusy(true);
     try {
       await sendFriendRequestToUser(userId, targetUser.id);
       setSearchMessage(`Friend request sent to ${targetUser.username}!`);
-      setSearchResult(null);
+      setSearchResults((prev) => prev.filter((u) => u.id !== targetUser.id));
       setSearchText('');
       onRefreshFriends && (await onRefreshFriends());
     } catch (e) {
@@ -134,18 +160,17 @@ export function FriendsTab({
   };
 
   const isAlreadyFriend = (id) => friends.some((f) => f.id === id);
-  const isPendingPeer = (id) =>
-    incomingRequests.some((r) => r.peer_id === id) ||
-    outgoingRequests.some((r) => r.peer_id === id);
+  const getIncomingRequestForPeer = (id) => incomingRequests.find((r) => r.peer_id === id);
+  const isOutgoingPending = (id) => outgoingRequests.some((r) => r.peer_id === id);
 
   return (
     <View>
-      {/* Search exact username */}
+      {/* Search registered users alphabetically */}
       <View style={st.card}>
         <View style={st.between}>
           <View>
             <Text style={st.cardTitle}>Add Friend</Text>
-            <Text style={st.muted}>Search by exact username</Text>
+            <Text style={st.muted}>Type a username for alphabetical suggestions</Text>
           </View>
           <TouchableOpacity onPress={onRefreshFriends} style={st.iconPill} activeOpacity={0.8}>
             <Ionicons name="refresh" size={14} color={THEME.textMuted} />
@@ -156,7 +181,7 @@ export function FriendsTab({
         <View style={st.searchRow}>
           <TextInput
             style={st.searchInput}
-            placeholder="Exact username..."
+            placeholder="Search username (e.g. a...)"
             placeholderTextColor={THEME.textDim}
             value={searchText}
             onChangeText={(t) => {
@@ -182,33 +207,52 @@ export function FriendsTab({
           </TouchableOpacity>
         </View>
 
-        {searchResult ? (
-          <View style={st.resultCard}>
-            <View style={{ flex: 1 }}>
-              <Text style={st.resultName}>
-                {searchResult.username} · LV {searchResult.level || 1}
-              </Text>
-              <Text style={st.muted}>Exact match found</Text>
-            </View>
-            {isAlreadyFriend(searchResult.id) ? (
-              <View style={st.statusPill}>
-                <Text style={st.statusPillText}>Friends</Text>
-              </View>
-            ) : isPendingPeer(searchResult.id) ? (
-              <View style={st.statusPill}>
-                <Text style={st.statusPillText}>Pending</Text>
-              </View>
-            ) : (
-              <TouchableOpacity
-                style={st.addBtn}
-                onPress={() => handleAddFriend(searchResult)}
-                disabled={actionBusy}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="person-add" size={14} color="#FFF" style={{ marginRight: 5 }} />
-                <Text style={st.addBtnText}>Add</Text>
-              </TouchableOpacity>
-            )}
+        {searchResults.length > 0 ? (
+          <View style={{ marginTop: 10, gap: 6 }}>
+            <Text style={[st.muted, { fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.8 }]}>
+              Suggested Users (A–Z)
+            </Text>
+            {searchResults.map((hit) => {
+              const incomingReq = getIncomingRequestForPeer(hit.id);
+              return (
+                <View key={hit.id} style={[st.resultCard, { marginTop: 2 }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={st.resultName}>
+                      {hit.username} · LV {hit.level || 1}
+                    </Text>
+                  </View>
+                  {isAlreadyFriend(hit.id) ? (
+                    <View style={st.statusPill}>
+                      <Text style={st.statusPillText}>Friends</Text>
+                    </View>
+                  ) : incomingReq ? (
+                    <TouchableOpacity
+                      style={[st.addBtn, { backgroundColor: THEME.success || '#22C55E' }]}
+                      onPress={() => handleRespond(incomingReq.friendship_id, 'accepted')}
+                      disabled={actionBusy}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="checkmark" size={14} color="#FFF" style={{ marginRight: 4 }} />
+                      <Text style={st.addBtnText}>Accept</Text>
+                    </TouchableOpacity>
+                  ) : isOutgoingPending(hit.id) ? (
+                    <View style={st.statusPill}>
+                      <Text style={st.statusPillText}>Pending</Text>
+                    </View>
+                  ) : (
+                    <TouchableOpacity
+                      style={st.addBtn}
+                      onPress={() => handleAddFriend(hit)}
+                      disabled={actionBusy}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="person-add" size={14} color="#FFF" style={{ marginRight: 5 }} />
+                      <Text style={st.addBtnText}>Add</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              );
+            })}
           </View>
         ) : null}
 
