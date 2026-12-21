@@ -5,6 +5,12 @@ import { Platform } from 'react-native';
 export const DUMMY_EMAIL_DOMAIN = 'kattracker.local';
 export const USERNAME_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
+// Public (anon) project config baked in as a last-resort fallback so every deployment
+// (home-screen PWAs, preview URLs, builds without env vars) can still reach the cloud.
+// The anon key is safe to ship: all data access is protected by Row Level Security.
+const PUBLIC_FALLBACK_SUPABASE_URL = "https://mbiamooxyyxerqczmqgu.supabase.co";
+const PUBLIC_FALLBACK_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1iaWFtb294eXl4ZXJxY3ptcWd1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4NTY3OTksImV4cCI6MjExMzQzMjc5OX0.-hotifdM5JG4YxDSJLGLmLFuQ6-dv_BC62UmBQ2kU4A";
+
 const runtimeEnv =
   typeof window !== 'undefined' && window.__KAT_ENV__ ? window.__KAT_ENV__ : {};
 
@@ -12,13 +18,13 @@ const SUPABASE_URL =
   process.env.EXPO_PUBLIC_SUPABASE_URL ||
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
   runtimeEnv.SUPABASE_URL ||
-  '';
+  PUBLIC_FALLBACK_SUPABASE_URL;
 
 const SUPABASE_ANON_KEY =
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
   runtimeEnv.SUPABASE_ANON_KEY ||
-  '';
+  PUBLIC_FALLBACK_SUPABASE_ANON_KEY;
 
 export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 

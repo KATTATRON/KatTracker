@@ -457,6 +457,17 @@ const STORAGE_KEYS = {
 const IMPORT_POPUP_VERSION = '2026-12-20-importer-ranks-v2';
 
 const CURRENT_UPDATE = {
+  id: '2026-12-21-patch-2.0.1-cloud-login-fix',
+  version: '2.0.1',
+  badge: 'PATCH 2.0.1',
+  title: 'Cloud Login Fix',
+  items: [
+    { icon: 'log-in-outline', text: 'Cloud now connects on every install, so the Sign Up / Log In screen appears for everyone' },
+    { icon: 'shield-checkmark-outline', text: 'Existing progress (workouts, PRs, ranks, Kat, Monsters, level) is moved to your new account automatically + a local safety backup is kept' }
+  ]
+};
+
+const PATCH_2_0_UPDATE = {
   id: '2026-12-21-patch-2.0-friends-cloud',
   version: '2.0',
   badge: 'PATCH 2.0',
@@ -471,6 +482,7 @@ const CURRENT_UPDATE = {
 
 const UPDATE_HISTORY = [
   CURRENT_UPDATE,
+  PATCH_2_0_UPDATE,
   {
     id: '1.12',
     version: '1.12',
@@ -2441,6 +2453,26 @@ export default function App() {
 
         const cloudState = bundle?.userDataRow?.state || null;
         const isDifferentUserCache = Boolean(storedOwnerId && storedOwnerId !== authUser.id);
+
+        // Safety net: keep a full copy of this device's pre-cloud data that is never overwritten.
+        try {
+          const hasLocalProgress =
+            Object.keys(localSnap.history || {}).length > 0 ||
+            (localSnap.routines || []).length > 0 ||
+            (localSnap.prs || []).length > 0;
+          if (hasLocalProgress) {
+            const backupKey = storedOwnerId
+              ? `@kat_tracker_local_backup_${storedOwnerId}`
+              : '@kat_tracker_pre_cloud_backup_v1';
+            const existingBackup = await AsyncStorage.getItem(backupKey);
+            if (!existingBackup || isDifferentUserCache) {
+              await AsyncStorage.setItem(
+                backupKey,
+                JSON.stringify({ savedAt: Date.now(), snapshot: { ...localSnap, monthlyPhotos: {} } })
+              );
+            }
+          }
+        } catch (backupErr) { /* backup is best-effort */ }
         let finalSnap = isDifferentUserCache ? {
           routines: [],
           schedule: emptyWeekSchedule(),
@@ -5051,7 +5083,7 @@ export default function App() {
               accessibilityLabel="Open update log"
             >
               <Ionicons name="sparkles-outline" size={11} color={THEME.accent} />
-              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.0</Text>
+              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.0.1</Text>
             </TouchableOpacity>
 
             {(workoutStartedAt || ((isSpontaneousMode || isGymDayChecked) && workoutElapsedSeconds > 0)) ? (
@@ -7388,7 +7420,7 @@ export default function App() {
                   <Text style={{ color: THEME.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>UPDATE LOG</Text>
                 </View>
                 <Text style={{ color: THEME.textMuted, fontSize: 12, fontWeight: '700', marginLeft: 8 }}>
-                  v2.0 · Scroll history
+                  v2.0.1 · Scroll history
                 </Text>
               </View>
               <TouchableOpacity onPress={dismissUpdateLog} style={{ padding: 4 }} accessibilityLabel="Close update log">
