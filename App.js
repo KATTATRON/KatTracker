@@ -457,6 +457,17 @@ const STORAGE_KEYS = {
 const IMPORT_POPUP_VERSION = '2026-12-20-importer-ranks-v2';
 
 const CURRENT_UPDATE = {
+  id: '2026-12-21-patch-2.0.4-sw-refresh',
+  version: '2.0.4',
+  badge: 'PATCH 2.0.4',
+  title: 'Instant Update & Cache Fix',
+  items: [
+    { icon: 'refresh-outline', text: 'Updated service worker cache so home-screen installs pull Patch 2.0.3+ fixes immediately' },
+    { icon: 'checkmark-circle-outline', text: 'Confirmed History workout viewer, diff tags & 1L/1R labels work cleanly' }
+  ]
+};
+
+const PATCH_2_0_3_UPDATE = {
   id: '2026-12-21-patch-2.0.3-rounddecimal-fix',
   version: '2.0.3',
   badge: 'PATCH 2.0.3',
@@ -503,6 +514,7 @@ const PATCH_2_0_UPDATE = {
 
 const UPDATE_HISTORY = [
   CURRENT_UPDATE,
+  PATCH_2_0_3_UPDATE,
   PATCH_2_0_2_UPDATE,
   PATCH_2_0_1_UPDATE,
   PATCH_2_0_UPDATE,
@@ -5036,7 +5048,7 @@ function KatTrackerApp() {
               accessibilityLabel="Open update log"
             >
               <Ionicons name="sparkles-outline" size={12} color={THEME.accent} />
-              <Text style={styles.topUpdatePillText}>Patch 2.0</Text>
+              <Text style={styles.topUpdatePillText}>Patch 2.0.4</Text>
             </TouchableOpacity>
 
             {(workoutStartedAt || isSpontaneousMode || isGymDayChecked) ? (
@@ -5139,7 +5151,7 @@ function KatTrackerApp() {
               accessibilityLabel="Open update log"
             >
               <Ionicons name="sparkles-outline" size={11} color={THEME.accent} />
-              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.0.3</Text>
+              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.0.4</Text>
             </TouchableOpacity>
 
             {(workoutStartedAt || ((isSpontaneousMode || isGymDayChecked) && workoutElapsedSeconds > 0)) ? (
@@ -7481,7 +7493,7 @@ function KatTrackerApp() {
                   <Text style={{ color: THEME.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>UPDATE LOG</Text>
                 </View>
                 <Text style={{ color: THEME.textMuted, fontSize: 12, fontWeight: '700', marginLeft: 8 }}>
-                  v2.0.3 · Scroll history
+                  v2.0.4 · Scroll history
                 </Text>
               </View>
               <TouchableOpacity onPress={dismissUpdateLog} style={{ padding: 4 }} accessibilityLabel="Close update log">
