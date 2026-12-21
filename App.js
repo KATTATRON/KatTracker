@@ -457,6 +457,16 @@ const STORAGE_KEYS = {
 const IMPORT_POPUP_VERSION = '2026-12-20-importer-ranks-v2';
 
 const CURRENT_UPDATE = {
+  id: '2026-12-21-patch-2.0.3-rounddecimal-fix',
+  version: '2.0.3',
+  badge: 'PATCH 2.0.3',
+  title: 'History Diff Crash Fix',
+  items: [
+    { icon: 'checkmark-circle-outline', text: 'Fixed "Can\'t find variable: roundDecimal" when viewing workouts in History that compare against previous sessions' }
+  ]
+};
+
+const PATCH_2_0_2_UPDATE = {
   id: '2026-12-21-patch-2.0.2-history-viewer-fix',
   version: '2.0.2',
   badge: 'PATCH 2.0.2',
@@ -493,6 +503,7 @@ const PATCH_2_0_UPDATE = {
 
 const UPDATE_HISTORY = [
   CURRENT_UPDATE,
+  PATCH_2_0_2_UPDATE,
   PATCH_2_0_1_UPDATE,
   PATCH_2_0_UPDATE,
   {
@@ -5128,7 +5139,7 @@ function KatTrackerApp() {
               accessibilityLabel="Open update log"
             >
               <Ionicons name="sparkles-outline" size={11} color={THEME.accent} />
-              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.0.2</Text>
+              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.0.3</Text>
             </TouchableOpacity>
 
             {(workoutStartedAt || ((isSpontaneousMode || isGymDayChecked) && workoutElapsedSeconds > 0)) ? (
@@ -7470,7 +7481,7 @@ function KatTrackerApp() {
                   <Text style={{ color: THEME.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>UPDATE LOG</Text>
                 </View>
                 <Text style={{ color: THEME.textMuted, fontSize: 12, fontWeight: '700', marginLeft: 8 }}>
-                  v2.0.2 · Scroll history
+                  v2.0.3 · Scroll history
                 </Text>
               </View>
               <TouchableOpacity onPress={dismissUpdateLog} style={{ padding: 4 }} accessibilityLabel="Close update log">
