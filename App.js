@@ -457,6 +457,17 @@ const STORAGE_KEYS = {
 const IMPORT_POPUP_VERSION = '2026-12-20-importer-ranks-v2';
 
 const CURRENT_UPDATE = {
+  id: '2026-12-21-patch-2.0.2-history-viewer-fix',
+  version: '2.0.2',
+  badge: 'PATCH 2.0.2',
+  title: 'History Workout Viewer Fix',
+  items: [
+    { icon: 'bug-outline', text: 'Fixed a crash / black screen when opening saved or imported workouts in History' },
+    { icon: 'repeat-outline', text: 'Fixed 1L/1R unilateral set labels inside History workout details and added crash recovery guard' }
+  ]
+};
+
+const PATCH_2_0_1_UPDATE = {
   id: '2026-12-21-patch-2.0.1-cloud-login-fix',
   version: '2.0.1',
   badge: 'PATCH 2.0.1',
@@ -482,6 +493,7 @@ const PATCH_2_0_UPDATE = {
 
 const UPDATE_HISTORY = [
   CURRENT_UPDATE,
+  PATCH_2_0_1_UPDATE,
   PATCH_2_0_UPDATE,
   {
     id: '1.12',
@@ -1767,7 +1779,36 @@ function HorizontalExercisePager({
   );
 }
 
-export default function App() {
+class AppErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, errorMessage: error?.message || 'Unexpected render error' };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <View style={{ flex: 1, backgroundColor: THEME.bg, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+          <Text style={{ color: THEME.text, fontSize: 18, fontWeight: '800', marginBottom: 8 }}>Something went wrong</Text>
+          <Text style={{ color: THEME.textMuted, fontSize: 13, textAlign: 'center', marginBottom: 18 }}>
+            {this.state.errorMessage}
+          </Text>
+          <TouchableOpacity
+            style={{ backgroundColor: THEME.accent, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10 }}
+            onPress={() => this.setState({ hasError: false, errorMessage: '' })}
+          >
+            <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Recover</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function KatTrackerApp() {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const isWide = windowWidth >= 960;
@@ -3051,10 +3092,12 @@ export default function App() {
 
   const prevPerfCache = useMemo(() => ({}), [history]);
   const getPreviousPerformance = useCallback((exerciseName, currentDateStr) => {
-    const cacheKey = `${(exerciseName || '').toLowerCase()}::${currentDateStr}`;
+    const targetName = typeof exerciseName === 'string' ? exerciseName.trim().toLowerCase() : '';
+    if (!targetName || !currentDateStr) return null;
+    const cacheKey = `${targetName}::${currentDateStr}`;
     if (cacheKey in prevPerfCache) return prevPerfCache[cacheKey];
 
-    const sortedDates = Object.keys(history)
+    const sortedDates = Object.keys(history || {})
       .filter(d => d < currentDateStr)
       .sort((a, b) => (a < b ? 1 : -1));
 
@@ -3063,9 +3106,11 @@ export default function App() {
       const sessions = getSessionsForDate(history, d);
       for (let i = sessions.length - 1; i >= 0; i -= 1) {
         const pastEntry = sessions[i];
-        const foundEx = pastEntry.exercises?.find(
-          e => e.name.toLowerCase() === exerciseName.toLowerCase()
-        );
+        const foundEx = Array.isArray(pastEntry?.exercises)
+          ? pastEntry.exercises.find(
+              e => typeof e?.name === 'string' && e.name.trim().toLowerCase() === targetName
+            )
+          : null;
         if (foundEx && exerciseWasPerformed(foundEx)) {
           result = getPerformedSets(foundEx.sets);
           break;
@@ -5083,7 +5128,7 @@ export default function App() {
               accessibilityLabel="Open update log"
             >
               <Ionicons name="sparkles-outline" size={11} color={THEME.accent} />
-              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.0.1</Text>
+              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.0.2</Text>
             </TouchableOpacity>
 
             {(workoutStartedAt || ((isSpontaneousMode || isGymDayChecked) && workoutElapsedSeconds > 0)) ? (
@@ -6858,13 +6903,15 @@ export default function App() {
           <View style={[styles.modalContainer, { maxHeight: '80%' }]}>
             <Text style={styles.modalTitle}>{selectedHistoryDate}</Text>
 
-            {selectedHistoryDate && history[selectedHistoryDate] ? (
+            {selectedHistoryDate && history?.[selectedHistoryDate] ? (
               <ScrollView>
-                {getSessionsForDate(history, selectedHistoryDate).map((session, sessionIdx, sessionArr) => (
+                {getSessionsForDate(history, selectedHistoryDate).map((session, sessionIdx, sessionArr) => {
+                  const sessionExercises = Array.isArray(session?.exercises) ? session.exercises.filter(Boolean) : [];
+                  return (
                   <View key={`${selectedHistoryDate}-${sessionIdx}`} style={{ marginBottom: 14 }}>
                     <View style={styles.rowBetween}>
-                      <Text style={{ color: session.color || THEME.accent, fontWeight: '700', fontSize: 16, flex: 1, marginRight: 8, marginBottom: 10 }}>
-                        {sessionArr.length > 1 ? `Session ${sessionIdx + 1}: ${session.routineName}` : session.routineName}
+                      <Text style={{ color: session?.color || THEME.accent, fontWeight: '700', fontSize: 16, flex: 1, marginRight: 8, marginBottom: 10 }}>
+                        {sessionArr.length > 1 ? `Session ${sessionIdx + 1}: ${session?.routineName || 'Workout'}` : (session?.routineName || 'Workout')}
                       </Text>
                       <TouchableOpacity
                         style={[styles.smallAccentBtn, { paddingVertical: 5 }]}
@@ -6875,7 +6922,7 @@ export default function App() {
                       </TouchableOpacity>
                     </View>
 
-                    {formatWorkoutDurationLabel(session.durationSeconds) ? (
+                    {formatWorkoutDurationLabel(session?.durationSeconds) ? (
                       <View style={styles.historyDurationRow}>
                         <Ionicons name="time-outline" size={16} color={THEME.accent} style={{ marginRight: 6 }} />
                         <Text style={styles.historyDurationText}>
@@ -6885,17 +6932,19 @@ export default function App() {
                       </View>
                     ) : null}
 
-                    {session.exercises?.map((ex, exIdx) => {
-                      const pastSets = getPreviousPerformance(ex.name, selectedHistoryDate);
+                    {sessionExercises.map((ex, exIdx) => {
+                      const exName = typeof ex?.name === 'string' && ex.name.trim() ? ex.name : 'Exercise';
+                      const pastSets = getPreviousPerformance(exName, selectedHistoryDate);
+                      const exSets = Array.isArray(ex?.sets) ? ex.sets.filter(Boolean) : [];
 
                       return (
                         <View key={exIdx} style={{ marginBottom: 16, padding: 10, backgroundColor: THEME.surfaceLight, borderRadius: 8 }}>
                           <TouchableOpacity
                             style={styles.historyExerciseTitleRow}
-                            onPress={() => openExerciseChart(ex.name)}
+                            onPress={() => openExerciseChart(exName)}
                             activeOpacity={0.7}
                           >
-                            <Text style={{ color: THEME.text, fontWeight: '700', flex: 1, marginRight: 8 }}>{ex.name}</Text>
+                            <Text style={{ color: THEME.text, fontWeight: '700', flex: 1, marginRight: 8 }}>{exName}</Text>
                             <View style={styles.historyExerciseChartHint}>
                               <Ionicons name="stats-chart" size={14} color={THEME.accent} />
                               <Text style={styles.historyExerciseChartHintText}>Chart</Text>
@@ -6904,8 +6953,8 @@ export default function App() {
 
                           {(() => {
                             let workingNum = 0;
-                            const exUni = !!ex.isUnilateral || isUnilateralExerciseName(ex.name);
-                            return ex.sets?.map((set, sIdx) => {
+                            const exUni = !!ex?.isUnilateral || isUnilateralExerciseName(exName);
+                            return exSets.map((set, sIdx) => {
                               const isWarm = !!set.warmup || set.type === 'warmup';
                               if (!isWarm) workingNum += 1;
                               let setLabel = 'Warmup';
@@ -6913,7 +6962,7 @@ export default function App() {
                                 if (set.sideLabel) {
                                   setLabel = set.sideLabel;
                                 } else if (exUni) {
-                                  setLabel = getWorkingSideLabel(workingNum - 1);
+                                  setLabel = getWorkingSideLabel(workingNum - 1, true);
                                 } else {
                                   setLabel = `Set ${workingNum}`;
                                 }
@@ -6965,7 +7014,7 @@ export default function App() {
                       placeholder="Add a note for this workout..."
                       placeholderTextColor="#666"
                       multiline
-                      value={historyNoteEdits[sessionIdx] ?? session.note ?? ''}
+                      value={historyNoteEdits?.[sessionIdx] ?? session?.note ?? ''}
                       onChangeText={(val) => setHistoryNoteEdits(prev => ({ ...prev, [sessionIdx]: val }))}
                     />
                     <TouchableOpacity
@@ -6975,7 +7024,8 @@ export default function App() {
                       <Text style={styles.primaryButtonText}>Save Note</Text>
                     </TouchableOpacity>
                   </View>
-                ))}
+                  );
+                })}
               </ScrollView>
             ) : (
               <Text style={{ color: THEME.textMuted }}>No workout on this date.</Text>
@@ -7420,7 +7470,7 @@ export default function App() {
                   <Text style={{ color: THEME.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>UPDATE LOG</Text>
                 </View>
                 <Text style={{ color: THEME.textMuted, fontSize: 12, fontWeight: '700', marginLeft: 8 }}>
-                  v2.0.1 · Scroll history
+                  v2.0.2 · Scroll history
                 </Text>
               </View>
               <TouchableOpacity onPress={dismissUpdateLog} style={{ padding: 4 }} accessibilityLabel="Close update log">
@@ -8098,6 +8148,14 @@ export default function App() {
 
     </View>
     </View>
+  );
+}
+
+export default function App() {
+  return (
+    <AppErrorBoundary>
+      <KatTrackerApp />
+    </AppErrorBoundary>
   );
 }
 
