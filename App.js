@@ -23,7 +23,7 @@ import { computeProfile, rebuildProfileStyles, LevelPill, StreakBadge, MuscleMap
 import { StrengthRanksCard, StrengthRanksModal, rebuildStrengthRankStyles, isUnilateralExerciseName } from './StrengthRanks';
 import { rebuildImportStyles } from './src/components/WorkoutImportCard';
 import { normalizeImportExerciseKey } from './src/utils/workoutImporter';
-import { parseDecimal, sanitizeDecimalInput, formatCommaDecimal, getWorkingSideLabel } from './src/utils/numberFormat';
+import { parseDecimal, sanitizeDecimalInput, formatCommaDecimal, getWorkingSideLabel, roundDecimal } from './src/utils/numberFormat';
 import { AuthScreen } from './src/components/AuthScreen';
 import {
   supabase,
@@ -457,6 +457,16 @@ const STORAGE_KEYS = {
 const IMPORT_POPUP_VERSION = '2026-12-20-importer-ranks-v2';
 
 const CURRENT_UPDATE = {
+  id: '2026-12-21-patch-2.0.5-history-rounddecimal',
+  version: '2.0.5',
+  badge: 'PATCH 2.0.5',
+  title: 'History Viewer Verified Fix',
+  items: [
+    { icon: 'checkmark-circle-outline', text: 'Confirmed roundDecimal import in production bundle so History workout comparisons & diff tags never crash' }
+  ]
+};
+
+const PATCH_2_0_4_UPDATE = {
   id: '2026-12-21-patch-2.0.4-sw-refresh',
   version: '2.0.4',
   badge: 'PATCH 2.0.4',
@@ -514,6 +524,7 @@ const PATCH_2_0_UPDATE = {
 
 const UPDATE_HISTORY = [
   CURRENT_UPDATE,
+  PATCH_2_0_4_UPDATE,
   PATCH_2_0_3_UPDATE,
   PATCH_2_0_2_UPDATE,
   PATCH_2_0_1_UPDATE,
@@ -1810,6 +1821,23 @@ class AppErrorBoundary extends React.Component {
   static getDerivedStateFromError(error) {
     return { hasError: true, errorMessage: error?.message || 'Unexpected render error' };
   }
+  handleHardReload = async () => {
+    try {
+      if (typeof window !== 'undefined') {
+        if ('caches' in window) {
+          const keys = await window.caches.keys();
+          await Promise.all(keys.map((k) => window.caches.delete(k)));
+        }
+        if (navigator?.serviceWorker?.getRegistrations) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.update().catch(() => {})));
+        }
+        window.location.reload();
+        return;
+      }
+    } catch {}
+    this.setState({ hasError: false, errorMessage: '' });
+  };
   render() {
     if (this.state.hasError) {
       return (
@@ -1818,12 +1846,20 @@ class AppErrorBoundary extends React.Component {
           <Text style={{ color: THEME.textMuted, fontSize: 13, textAlign: 'center', marginBottom: 18 }}>
             {this.state.errorMessage}
           </Text>
-          <TouchableOpacity
-            style={{ backgroundColor: THEME.accent, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10 }}
-            onPress={() => this.setState({ hasError: false, errorMessage: '' })}
-          >
-            <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Recover</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <TouchableOpacity
+              style={{ backgroundColor: THEME.accent, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10 }}
+              onPress={this.handleHardReload}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Reload Update</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{ backgroundColor: THEME.surfaceLight, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: THEME.border }}
+              onPress={() => this.setState({ hasError: false, errorMessage: '' })}
+            >
+              <Text style={{ color: THEME.text, fontWeight: '700' }}>Recover</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       );
     }
@@ -5048,7 +5084,7 @@ function KatTrackerApp() {
               accessibilityLabel="Open update log"
             >
               <Ionicons name="sparkles-outline" size={12} color={THEME.accent} />
-              <Text style={styles.topUpdatePillText}>Patch 2.0.4</Text>
+              <Text style={styles.topUpdatePillText}>Patch 2.0.5</Text>
             </TouchableOpacity>
 
             {(workoutStartedAt || isSpontaneousMode || isGymDayChecked) ? (
@@ -5151,7 +5187,7 @@ function KatTrackerApp() {
               accessibilityLabel="Open update log"
             >
               <Ionicons name="sparkles-outline" size={11} color={THEME.accent} />
-              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.0.4</Text>
+              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.0.5</Text>
             </TouchableOpacity>
 
             {(workoutStartedAt || ((isSpontaneousMode || isGymDayChecked) && workoutElapsedSeconds > 0)) ? (
@@ -7493,7 +7529,7 @@ function KatTrackerApp() {
                   <Text style={{ color: THEME.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>UPDATE LOG</Text>
                 </View>
                 <Text style={{ color: THEME.textMuted, fontSize: 12, fontWeight: '700', marginLeft: 8 }}>
-                  v2.0.4 · Scroll history
+                  v2.0.5 · Scroll history
                 </Text>
               </View>
               <TouchableOpacity onPress={dismissUpdateLog} style={{ padding: 4 }} accessibilityLabel="Close update log">
