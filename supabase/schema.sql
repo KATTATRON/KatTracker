@@ -20,11 +20,15 @@ create table if not exists public.profiles (
   last_workout_at timestamptz,
   current_workout_started_at timestamptz,
   current_workout_name text,
+  is_hidden_bot boolean not null default false,
+  is_admin boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
 alter table public.profiles add column if not exists current_workout_name text;
+alter table public.profiles add column if not exists is_hidden_bot boolean not null default false;
+alter table public.profiles add column if not exists is_admin boolean not null default false;
 
 create unique index if not exists profiles_username_lower_uidx
   on public.profiles (lower(username));
@@ -109,7 +113,7 @@ $$;
 
 grant execute on function public.is_username_available(text) to anon, authenticated;
 
--- Helper: exact username search for adding friends (returns id, username, level, xp only)
+-- Helper: exact username search for adding friends (hides hidden bots from normal users)
 create or replace function public.find_user_by_username(p_username text)
 returns table (
   id uuid,
@@ -127,12 +131,20 @@ as $$
   where auth.uid() is not null
     and p.id <> auth.uid()
     and lower(p.username) = lower(trim(p_username))
+    and (
+      coalesce(p.is_hidden_bot, false) = false
+      or exists (
+        select 1 from public.profiles me
+        where me.id = auth.uid()
+          and (coalesce(me.is_hidden_bot, false) = true or coalesce(me.is_admin, false) = true)
+      )
+    )
   limit 1;
 $$;
 
 grant execute on function public.find_user_by_username(text) to authenticated;
 
--- Helper: alphabetical prefix search for adding friends (returns id, username, level, xp only)
+-- Helper: alphabetical prefix search for adding friends (hides hidden bots from normal users)
 create or replace function public.search_users_by_prefix(p_query text, p_limit integer default 12)
 returns table (
   id uuid,
@@ -151,11 +163,42 @@ as $$
     and p.id <> auth.uid()
     and length(trim(coalesce(p_query, ''))) > 0
     and p.username ilike (replace(replace(replace(trim(p_query), '\', '\\'), '%', '\%'), '_', '\_') || '%')
+    and (
+      coalesce(p.is_hidden_bot, false) = false
+      or exists (
+        select 1 from public.profiles me
+        where me.id = auth.uid()
+          and (coalesce(me.is_hidden_bot, false) = true or coalesce(me.is_admin, false) = true)
+      )
+    )
   order by lower(p.username) asc
   limit least(greatest(coalesce(p_limit, 12), 1), 30);
 $$;
 
 grant execute on function public.search_users_by_prefix(text, integer) to authenticated;
+
+-- Helper: verify secret code server-side to mark current profile as admin (for video/testing showcase bots)
+create or replace function public.unlock_admin_mode(p_code text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    return false;
+  end if;
+  if lower(trim(coalesce(p_code, ''))) <> 'kat likes feet' then
+    return false;
+  end if;
+  update public.profiles
+  set is_admin = true, updated_at = now()
+  where id = auth.uid();
+  return true;
+end;
+$$;
+
+grant execute on function public.unlock_admin_mode(text) to authenticated;
 
 -- Helper: fetch pending incoming & outgoing friend requests with requester/addressee basic info
 create or replace function public.list_pending_friend_requests()
@@ -307,7 +350,22 @@ drop policy if exists "friendships_insert_requester" on public.friendships;
 create policy "friendships_insert_requester"
   on public.friendships for insert
   to authenticated
-  with check (auth.uid() = requester_id and requester_id <> addressee_id and status = 'pending');
+  with check (
+    auth.uid() = requester_id
+    and requester_id <> addressee_id
+    and status = 'pending'
+    and (
+      exists (
+        select 1 from public.profiles t
+        where t.id = addressee_id and coalesce(t.is_hidden_bot, false) = false
+      )
+      or exists (
+        select 1 from public.profiles me
+        where me.id = auth.uid()
+          and (coalesce(me.is_hidden_bot, false) = true or coalesce(me.is_admin, false) = true)
+      )
+    )
+  );
 
 drop policy if exists "friendships_update_participant" on public.friendships;
 create policy "friendships_update_participant"

@@ -548,6 +548,7 @@ export function mergeLocalAndCloudStates(localState = {}, cloudState = null) {
     packsSpent: Math.max(Number(cm.packsSpent) || 0, Number(lm.packsSpent) || 0),
     rewardPacks: Math.max(Number(cm.rewardPacks) || 0, Number(lm.rewardPacks) || 0),
     cosmoUnlocked: !!(cm.cosmoUnlocked || lm.cosmoUnlocked),
+    adminUnlocked: !!(cm.adminUnlocked || lm.adminUnlocked),
   };
 
   // Merge PR coin bank
@@ -687,8 +688,24 @@ export async function sendFriendRequestToUser(myUserId, targetUserId) {
     .insert({ requester_id: myUserId, addressee_id: targetUserId, status: 'pending' })
     .select('*')
     .single();
-  if (error) throw error;
+  if (error) {
+    if (error.code === '42501' || String(error.message || '').toLowerCase().includes('row-level security')) {
+      throw new Error('This user is not accepting friend requests.');
+    }
+    throw error;
+  }
   return data;
+}
+
+export async function unlockAdminModeInCloud(code) {
+  if (!supabase) return false;
+  try {
+    const { data, error } = await supabase.rpc('unlock_admin_mode', { p_code: String(code || '') });
+    if (error) return false;
+    return !!data;
+  } catch {
+    return false;
+  }
 }
 
 export async function respondToFriendRequest(friendshipId, nextStatus) {

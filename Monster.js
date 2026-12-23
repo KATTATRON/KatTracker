@@ -129,6 +129,7 @@ export const defaultMonsterState = () => ({
   soldCoins: 0,
   packsSpent: 0,
   cosmoUnlocked: false,
+  adminUnlocked: false,
   bonusCoins: 0,
   rewardPacks: 0
 });
@@ -152,6 +153,7 @@ export const sanitizeMonsterState = (raw) => {
     soldCoins: Math.max(0, parseInt(raw.soldCoins, 10) || 0),
     packsSpent: Math.max(0, parseInt(raw.packsSpent, 10) || 0),
     cosmoUnlocked: !!raw.cosmoUnlocked,
+    adminUnlocked: !!raw.adminUnlocked,
     bonusCoins: Math.max(0, parseInt(raw.bonusCoins, 10) || 0),
     rewardPacks: Math.max(0, parseInt(raw.rewardPacks, 10) || 0)
   };

@@ -343,6 +343,37 @@ export function computeProfile(history, extras = {}) {
   };
 }
 
+export function applyAdminProfileOverrides(baseProf, overrides) {
+  if (!baseProf || !overrides || typeof overrides !== 'object') return baseProf;
+  const hasBonus = overrides.bonusXp != null && Number(overrides.bonusXp) > 0;
+  const hasLevel = overrides.level != null && Number.isFinite(Number(overrides.level));
+  const hasStreak = overrides.streak != null && Number.isFinite(Number(overrides.streak));
+  if (!hasBonus && !hasLevel && !hasStreak) return baseProf;
+
+  let xp = baseProf.xp + (hasBonus ? Math.max(0, parseInt(overrides.bonusXp, 10) || 0) : 0);
+  let level = levelFromXp(xp);
+  if (hasLevel) {
+    level = Math.max(1, Math.min(99, Math.floor(Number(overrides.level))));
+    if (levelFromXp(xp) !== level) {
+      xp = xpForLevel(level);
+    }
+  }
+  const base = xpForLevel(level);
+  const next = xpForLevel(level + 1);
+  const currentStreak = hasStreak ? Math.max(0, Math.floor(Number(overrides.streak))) : baseProf.currentStreak;
+  return {
+    ...baseProf,
+    xp,
+    level,
+    xpInto: Math.max(0, xp - base),
+    xpSpan: Math.max(100, next - base),
+    title: titleForLevel(level),
+    currentStreak,
+    multiplier: streakMultiplier(currentStreak),
+    nextTier: nextStreakTier(currentStreak),
+  };
+}
+
 // ---------- styles ----------
 const SHADOW = Platform.select({
   web: { boxShadow: '0 8px 24px rgba(0,0,0,0.35)' },
@@ -1047,7 +1078,8 @@ export function ProfileView({
   authUser = null, cloudProfile = null, onCloudProfileUpdated, onLogout,
   syncStatus = 'idle', lastSyncedAt = null, onManualSync,
   friends = [], incomingRequests = [], outgoingRequests = [],
-  loadingFriends = false, onRefreshFriends
+  loadingFriends = false, onRefreshFriends,
+  adminUnlocked = false, onOpenAdminStudio, adminMoodOverride = null
 }) {
   const [internalSubTab, setInternalSubTab] = useState('profile');
   const subTab = controlledSubTab || internalSubTab;
@@ -1082,7 +1114,7 @@ export function ProfileView({
 
   if (!profile) return null;
   const catData = cat || defaultCat();
-  const activeMood = moodOverride || autoMood || 'happy';
+  const activeMood = adminMoodOverride || moodOverride || autoMood || 'happy';
   const mState = monsterState || defaultMonsterState();
   const cosmo = !!mState.cosmoUnlocked;
   const rewardPacks = mState.rewardPacks || 0;
@@ -1630,6 +1662,27 @@ export function ProfileView({
             </View>
             {themeMsg ? <Text style={[s.muted, { marginTop: 8 }]}>{themeMsg}</Text> : null}
           </View>
+
+          {adminUnlocked ? (
+            <TouchableOpacity
+              style={[s.card, { borderColor: THEME.accent, backgroundColor: withAlpha(THEME.accent, 0.1) }]}
+              onPress={() => onOpenAdminStudio && onOpenAdminStudio()}
+              activeOpacity={0.85}
+            >
+              <View style={s.between}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                  <View style={[s.achMini, { marginBottom: 0, marginRight: 10 }]}>
+                    <Ionicons name="construct" size={18} color={THEME.accent} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.cardTitle}>Admin Studio</Text>
+                    <Text style={s.muted}>Edit level, XP, coins, Kat, Monsters, PRs & bots</Text>
+                  </View>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={THEME.accent} />
+              </View>
+            </TouchableOpacity>
+          ) : null}
 
           <View style={s.card}>
             <Text style={s.cardTitle}>Enter Code</Text>

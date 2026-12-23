@@ -19,12 +19,13 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME, withAlpha, applyTheme, FONT_DISPLAY, FONT_BODY, FONT_MONO, TABULAR_NUMS } from './theme';
-import { computeProfile, rebuildProfileStyles, LevelPill, StreakBadge, MuscleMap, ExerciseMuscleMap, KatSidebarCard, ProfileView, WorkoutCompleteModal, buildSessionSummary, streakMultiplier } from './Profile';
+import { computeProfile, applyAdminProfileOverrides, rebuildProfileStyles, LevelPill, StreakBadge, MuscleMap, ExerciseMuscleMap, KatSidebarCard, ProfileView, WorkoutCompleteModal, buildSessionSummary, streakMultiplier } from './Profile';
 import { StrengthRanksCard, StrengthRanksModal, rebuildStrengthRankStyles, isUnilateralExerciseName } from './StrengthRanks';
 import { rebuildImportStyles } from './src/components/WorkoutImportCard';
 import { normalizeImportExerciseKey } from './src/utils/workoutImporter';
 import { parseDecimal, sanitizeDecimalInput, formatCommaDecimal, getWorkingSideLabel, roundDecimal } from './src/utils/numberFormat';
 import { AuthScreen } from './src/components/AuthScreen';
+import { AdminStudioModal } from './src/components/AdminStudioModal';
 import {
   supabase,
   isSupabaseConfigured,
@@ -36,9 +37,12 @@ import {
   mergeLocalAndCloudStates,
   hasSubstantialLocalData,
   fetchFriendsAndRequests,
+  searchUserByExactUsername,
+  sendFriendRequestToUser,
+  unlockAdminModeInCloud,
 } from './src/utils/supabaseClient';
-import { defaultCat, sanitizeCat, coinsForLevel, getAutoKatMood, CatMini } from './Cat';
-import { MONSTER_PACK_COST, cardSellPrice, defaultMonsterState, sanitizeMonsterState, MonsterPackModal } from './Monster';
+import { defaultCat, sanitizeCat, coinsForLevel, totalCoinsEarned, coinsSpent, getAutoKatMood, CatMini, CATALOG as CAT_CATALOG, keyOf as catItemKey } from './Cat';
+import { MONSTER_PACK_COST, MONSTER_CARDS, cardSellPrice, defaultMonsterState, sanitizeMonsterState, MonsterPackModal } from './Monster';
 
 // Prefer Expo/community safe-area insets — RN SafeAreaView often draws a white top hairline on iOS
 let useSafeAreaInsets = () => ({
@@ -451,12 +455,24 @@ const STORAGE_KEYS = {
   MONSTER: '@kat_tracker_monster_v1',
   PR_COINS: '@kat_tracker_pr_coins_v1',
   UPDATE_LOG_VERSION: '@kat_tracker_update_version_v1',
-  IMPORT_META: '@kat_tracker_import_meta_v1'
+  IMPORT_META: '@kat_tracker_import_meta_v1',
+  ADMIN_OVERRIDES: '@kat_tracker_admin_overrides_v1'
 };
 
 const IMPORT_POPUP_VERSION = '2026-12-20-importer-ranks-v2';
 
 const CURRENT_UPDATE = {
+  id: '2026-12-23-patch-2.2-admin-and-bots',
+  version: '2.2',
+  badge: 'PATCH 2.2',
+  title: 'Admin Studio & Showcase Bots',
+  items: [
+    { icon: 'construct-outline', text: 'Admin Studio: enter the new secret code to edit level, XP, streak, coins, Kat gear, Monster cards, PRs & live status for videos/testing' },
+    { icon: 'shield-checkmark-outline', text: 'Cleaned up test users & added two hidden showcase accounts (blocked from normal user search & friend requests)' }
+  ]
+};
+
+const PATCH_2_1_2_UPDATE = {
   id: '2026-12-23-patch-2.1.2-live-workout-fix',
   version: '2.1.2',
   badge: 'PATCH 2.1.2',
@@ -557,6 +573,7 @@ const PATCH_2_0_UPDATE = {
 
 const UPDATE_HISTORY = [
   CURRENT_UPDATE,
+  PATCH_2_1_2_UPDATE,
   PATCH_2_1_UPDATE,
   PATCH_2_0_6_UPDATE,
   PATCH_2_0_5_UPDATE,
@@ -2049,6 +2066,9 @@ function KatTrackerApp() {
   const [incomingRequests, setIncomingRequests] = useState([]);
   const [outgoingRequests, setOutgoingRequests] = useState([]);
   const [loadingFriends, setLoadingFriends] = useState(false);
+  const [adminOverrides, setAdminOverrides] = useState({});
+  const [adminStudioVisible, setAdminStudioVisible] = useState(false);
+  const [adminMoodOverride, setAdminMoodOverride] = useState(null);
 
   const [unilateralOverrides, setUnilateralOverrides] = useState({});
   const [sessionExerciseSwaps, setSessionExerciseSwaps] = useState({});
@@ -2292,6 +2312,10 @@ function KatTrackerApp() {
       if (storedPhotoPromptMonth) setPhotoPromptMonth(JSON.parse(storedPhotoPromptMonth));
       if (storedCat) setCat(sanitizeCat(JSON.parse(storedCat)));
       if (storedMonster) setMonsterState(sanitizeMonsterState(JSON.parse(storedMonster)));
+      try {
+        const storedAdminOv = await AsyncStorage.getItem(STORAGE_KEYS.ADMIN_OVERRIDES);
+        if (storedAdminOv) setAdminOverrides(JSON.parse(storedAdminOv) || {});
+      } catch {}
 
       const parsedUpdateVer = storedUpdateVer ? JSON.parse(storedUpdateVer) : null;
       const hasExistingUser = !!(storedRoutines || storedHistory || storedPrs || storedCat || storedMonster || parsedUpdateVer);
@@ -2412,6 +2436,7 @@ function KatTrackerApp() {
     prCoinBank,
     weeklyGoal,
     importMeta,
+    adminOverrides,
   });
 
   const applyFullStateSnapshot = async (snap) => {
@@ -2502,6 +2527,10 @@ function KatTrackerApp() {
       setImportMeta(snap.importMeta);
       await saveData(STORAGE_KEYS.IMPORT_META, snap.importMeta);
     }
+    if (snap.adminOverrides && typeof snap.adminOverrides === 'object') {
+      setAdminOverrides(snap.adminOverrides);
+      await saveData(STORAGE_KEYS.ADMIN_OVERRIDES, snap.adminOverrides);
+    }
   };
 
   const getLatestWorkoutIso = (historyObj = {}) => {
@@ -2565,7 +2594,7 @@ function KatTrackerApp() {
     try {
       const snapWeights = Object.values(stateSnap.weightLog || {});
       const latestBW = snapWeights.length ? snapWeights[snapWeights.length - 1] : null;
-      const computedProf = computeProfile(stateSnap.history, {
+      const baseProf = computeProfile(stateSnap.history, {
         sleepLog: stateSnap.sleepLog,
         weightLog: stateSnap.weightLog,
         proteinLog: stateSnap.proteinLog,
@@ -2578,6 +2607,7 @@ function KatTrackerApp() {
         customExerciseMuscles: stateSnap.customExerciseMuscles,
         resolveExerciseCategory: resolveExerciseCategories,
       });
+      const computedProf = applyAdminProfileOverrides(baseProf, stateSnap.adminOverrides);
       const workoutRows = buildWorkoutRowsForCloud(userObj.id, stateSnap.history);
       const anchorMs = isCurrentlyWorkingOut ? (workoutStartedAt || liveWorkoutAnchorRef.current || Date.now()) : null;
       await syncFullStateToCloud({
@@ -2761,6 +2791,7 @@ function KatTrackerApp() {
     proteinGoal,
     proteinLog,
     weeklyGoal,
+    adminOverrides,
   ]);
 
   // Live "Training: <Workout> · <Duration>" / "last_workout_at" status sync
@@ -2954,16 +2985,19 @@ function KatTrackerApp() {
   }, [weightLog]);
 
   const profile = useMemo(
-    () => computeProfile(history, {
-      sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight,
-      catNamed: !!cat.name, catItems: cat.owned.length,
-      monsterCollection: monsterState?.collection,
-      monsterHoloCollection: monsterState?.holoCollection,
-      prs,
-      customExerciseMuscles,
-      resolveExerciseCategory: resolveExerciseCategories
-    }),
-    [history, sleepLog, weightLog, proteinLog, latestBodyWeight, cat, monsterState, prs, customExerciseMuscles]
+    () => applyAdminProfileOverrides(
+      computeProfile(history, {
+        sleepLog, weightLog, proteinLog, bodyWeight: latestBodyWeight,
+        catNamed: !!cat.name, catItems: cat.owned.length,
+        monsterCollection: monsterState?.collection,
+        monsterHoloCollection: monsterState?.holoCollection,
+        prs,
+        customExerciseMuscles,
+        resolveExerciseCategory: resolveExerciseCategories
+      }),
+      adminOverrides
+    ),
+    [history, sleepLog, weightLog, proteinLog, latestBodyWeight, cat, monsterState, prs, customExerciseMuscles, adminOverrides]
   );
 
   const handleCatChange = (next) => {
@@ -4600,7 +4634,7 @@ function KatTrackerApp() {
   };
 
   const handleRedeemCode = (rawCode) => {
-    const code = String(rawCode || '').trim().toLowerCase();
+    const code = String(rawCode || '').trim().toLowerCase().replace(/\s+/g, ' ');
     if (code === '100') {
       const nextMonster = sanitizeMonsterState({
         ...monsterState,
@@ -4610,20 +4644,217 @@ function KatTrackerApp() {
       saveData(STORAGE_KEYS.MONSTER, nextMonster);
       return { ok: true, msg: '+100 coins added!' };
     }
-    if (code !== 'cosmo') {
+    if (code !== 'kat likes feet') {
       return { ok: false, msg: 'Invalid code' };
     }
-    if (monsterState?.cosmoUnlocked) {
-      return { ok: true, msg: 'Cosmo mode is already active!' };
-    }
+    const alreadyInfinite = !!monsterState?.cosmoUnlocked;
     const nextMonster = sanitizeMonsterState({
       ...monsterState,
       cosmoUnlocked: true,
-      bonusCoins: (monsterState?.bonusCoins || 0) + 100000000
+      adminUnlocked: true,
+      bonusCoins: alreadyInfinite ? (monsterState?.bonusCoins || 0) : (monsterState?.bonusCoins || 0) + 100000000
     });
     setMonsterState(nextMonster);
     saveData(STORAGE_KEYS.MONSTER, nextMonster);
-    return { ok: true, msg: 'Cosmo unlocked! +100,000,000 coins & infinite packs!' };
+    if (authUser?.id) {
+      unlockAdminModeInCloud(code).then((ok) => {
+        if (ok) {
+          setCloudProfile((prev) => (prev ? { ...prev, is_admin: true } : prev));
+        }
+      });
+    }
+    setAdminStudioVisible(true);
+    return { ok: true, msg: 'Admin Studio unlocked! Infinite packs & full edit mode active.' };
+  };
+
+  const currentCoinBalance = Math.max(
+    0,
+    totalCoinsEarned(profile.level) +
+      (profile.achievementCoins || 0) +
+      (prCoinBank?.coins || 0) +
+      (monsterState?.soldCoins || 0) +
+      (monsterState?.bonusCoins || 0) -
+      coinsSpent(cat) -
+      (monsterState?.packsSpent || 0)
+  );
+
+  const handleAdminUpdateOverrides = (patch) => {
+    const next = { ...(adminOverrides || {}), ...(patch || {}) };
+    setAdminOverrides(next);
+    saveData(STORAGE_KEYS.ADMIN_OVERRIDES, next);
+  };
+
+  const handleAdminClearOverrides = () => {
+    setAdminOverrides({});
+    setAdminMoodOverride(null);
+    saveData(STORAGE_KEYS.ADMIN_OVERRIDES, {});
+  };
+
+  const handleAdminAddCoins = (delta) => {
+    const nextMonster = sanitizeMonsterState({
+      ...monsterState,
+      bonusCoins: Math.max(0, (monsterState?.bonusCoins || 0) + (parseInt(delta, 10) || 0))
+    });
+    setMonsterState(nextMonster);
+    saveData(STORAGE_KEYS.MONSTER, nextMonster);
+  };
+
+  const handleAdminSetExactCoins = (targetBalance) => {
+    const target = Math.max(0, parseInt(targetBalance, 10) || 0);
+    const baseNonBonus =
+      totalCoinsEarned(profile.level) +
+      (profile.achievementCoins || 0) +
+      (prCoinBank?.coins || 0) +
+      (monsterState?.soldCoins || 0) -
+      coinsSpent(cat) -
+      (monsterState?.packsSpent || 0);
+    const neededBonus = Math.max(0, target - baseNonBonus);
+    const nextMonster = sanitizeMonsterState({
+      ...monsterState,
+      bonusCoins: neededBonus
+    });
+    setMonsterState(nextMonster);
+    saveData(STORAGE_KEYS.MONSTER, nextMonster);
+  };
+
+  const handleAdminAddRewardPacks = (delta) => {
+    const nextMonster = sanitizeMonsterState({
+      ...monsterState,
+      rewardPacks: Math.max(0, (monsterState?.rewardPacks || 0) + (parseInt(delta, 10) || 0))
+    });
+    setMonsterState(nextMonster);
+    saveData(STORAGE_KEYS.MONSTER, nextMonster);
+  };
+
+  const handleAdminToggleInfinitePacks = () => {
+    const nextMonster = sanitizeMonsterState({
+      ...monsterState,
+      cosmoUnlocked: !monsterState?.cosmoUnlocked
+    });
+    setMonsterState(nextMonster);
+    saveData(STORAGE_KEYS.MONSTER, nextMonster);
+  };
+
+  const handleAdminUnlockAllMonsters = () => {
+    const nextCol = { ...(monsterState?.collection || {}) };
+    const nextHolo = { ...(monsterState?.holoCollection || {}) };
+    MONSTER_CARDS.forEach((c) => {
+      nextCol[c.id] = Math.max(1, nextCol[c.id] || 0);
+      if (c.rarity !== 'secret' && c.rarity !== 'artrare') {
+        nextHolo[c.id] = Math.max(1, nextHolo[c.id] || 0);
+      }
+    });
+    const nextMonster = sanitizeMonsterState({
+      ...monsterState,
+      collection: nextCol,
+      holoCollection: nextHolo
+    });
+    setMonsterState(nextMonster);
+    saveData(STORAGE_KEYS.MONSTER, nextMonster);
+  };
+
+  const handleAdminClearMonsters = () => {
+    const nextMonster = sanitizeMonsterState({
+      ...monsterState,
+      collection: {},
+      holoCollection: {}
+    });
+    setMonsterState(nextMonster);
+    saveData(STORAGE_KEYS.MONSTER, nextMonster);
+  };
+
+  const handleAdminUnlockAllKatGear = () => {
+    const allKeys = [...new Set([...(cat?.owned || []), ...CAT_CATALOG.map((it) => catItemKey(it.slot, it.id))])];
+    handleCatChange({ ...cat, owned: allKeys });
+  };
+
+  const handleAdminQuickSetPr = (exName, weightVal) => {
+    const cleanName = String(exName || '').trim();
+    const w = parseDecimal(weightVal, 0);
+    if (!cleanName || w <= 0) return;
+    const filtered = (prs || []).filter((p) => String(p.exercise || '').toLowerCase() !== cleanName.toLowerCase());
+    const nextPrs = [{ exercise: cleanName, weight: w, date: todayStr }, ...filtered];
+    setPrs(nextPrs);
+    saveData(STORAGE_KEYS.PRS, nextPrs);
+  };
+
+  const handleAdminApplyPrPreset = (preset) => {
+    const list = preset === 'mythic'
+      ? [
+          { exercise: 'Flat Bench Press (Barbell)', weight: 160, date: todayStr },
+          { exercise: 'Barbell Squat', weight: 220, date: todayStr },
+          { exercise: 'Deadlift (Barbell)', weight: 270, date: todayStr },
+          { exercise: 'Pendulum Squat', weight: 75, date: todayStr },
+        ]
+      : [
+          { exercise: 'Flat Bench Press (Barbell)', weight: 120, date: todayStr },
+          { exercise: 'Barbell Squat', weight: 160, date: todayStr },
+          { exercise: 'Deadlift (Barbell)', weight: 200, date: todayStr },
+        ];
+    const map = new Map();
+    (prs || []).forEach((p) => map.set(String(p.exercise || '').toLowerCase(), p));
+    list.forEach((p) => map.set(p.exercise.toLowerCase(), p));
+    const nextPrs = Array.from(map.values());
+    setPrs(nextPrs);
+    saveData(STORAGE_KEYS.PRS, nextPrs);
+  };
+
+  const handleAdminQuickLogWorkout = ({ title, exercise, sets, weight, reps, durationMins }) => {
+    const exName = String(exercise || '').trim() || 'Flat Bench Press (Barbell)';
+    const w = Math.max(0, parseDecimal(weight, 100));
+    const r = Math.max(1, parseDecimal(reps, 8));
+    const count = Math.max(1, Math.min(12, parseInt(sets, 10) || 3));
+    const durSecs = Math.max(60, (parseInt(durationMins, 10) || 40) * 60);
+    const exSets = Array.from({ length: count }).map(() => ({ weight: w, reps: r, done: true }));
+    const existing = getSessionsForDate(history, todayStr);
+    const nextSess = {
+      routineName: String(title || '').trim() || 'Push Day',
+      color: THEME.accent,
+      exercises: [{ name: exName, sets: exSets }],
+      timestamp: Date.now(),
+      startedAt: Date.now() - durSecs * 1000,
+      durationSeconds: durSecs,
+      note: '',
+    };
+    const updatedHistory = { ...history, [todayStr]: [...existing, nextSess] };
+    setHistory(updatedHistory);
+    saveData(STORAGE_KEYS.HISTORY, updatedHistory);
+  };
+
+  const handleAdminSimulateLiveStatus = async (isLive, title = 'Push Day', minsAgo = 30) => {
+    if (!authUser?.id) return;
+    const startedMs = isLive ? Date.now() - (Math.max(0, minsAgo) * 60000) : null;
+    await updateLiveWorkoutStatusInCloud({
+      userId: authUser.id,
+      isWorkingOut: !!isLive,
+      workoutName: isLive ? (String(title || '').trim() || 'Push Day') : null,
+      startedAtMs: startedMs,
+      lastWorkoutAtIso: !isLive ? getLatestWorkoutIso(history) : undefined,
+    }).catch(() => {});
+  };
+
+  const handleAdminAddBotFriend = async (botUsername) => {
+    if (!authUser?.id) return 'Log in first.';
+    try {
+      await unlockAdminModeInCloud('kat likes feet');
+      const target = await searchUserByExactUsername(botUsername);
+      if (!target?.id) return `Could not find ${botUsername}`;
+      await sendFriendRequestToUser(authUser.id, target.id);
+      await refreshFriendsState();
+      return `Sent friend request to @${target.username}!`;
+    } catch (e) {
+      return e?.message || 'Could not add bot.';
+    }
+  };
+
+  const handleAdminLock = () => {
+    const nextMonster = sanitizeMonsterState({
+      ...monsterState,
+      adminUnlocked: false
+    });
+    setMonsterState(nextMonster);
+    saveData(STORAGE_KEYS.MONSTER, nextMonster);
+    setAdminStudioVisible(false);
   };
 
   const handleAddMonsterCards = (items = []) => {
@@ -5181,7 +5412,7 @@ function KatTrackerApp() {
               accessibilityLabel="Open update log"
             >
               <Ionicons name="sparkles-outline" size={12} color={THEME.accent} />
-              <Text style={styles.topUpdatePillText}>Patch 2.1.2</Text>
+              <Text style={styles.topUpdatePillText}>Patch 2.2</Text>
             </TouchableOpacity>
 
             {(workoutStartedAt || isSpontaneousMode || isGymDayChecked) ? (
@@ -5284,7 +5515,7 @@ function KatTrackerApp() {
               accessibilityLabel="Open update log"
             >
               <Ionicons name="sparkles-outline" size={11} color={THEME.accent} />
-              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.1.2</Text>
+              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.2</Text>
             </TouchableOpacity>
 
             {(workoutStartedAt || ((isSpontaneousMode || isGymDayChecked) && workoutElapsedSeconds > 0)) ? (
@@ -5980,6 +6211,9 @@ function KatTrackerApp() {
               outgoingRequests={outgoingRequests}
               loadingFriends={loadingFriends}
               onRefreshFriends={refreshFriendsState}
+              adminUnlocked={!!monsterState?.adminUnlocked}
+              onOpenAdminStudio={() => setAdminStudioVisible(true)}
+              adminMoodOverride={adminMoodOverride}
             />
           </View>
         )}
@@ -7648,7 +7882,7 @@ function KatTrackerApp() {
                   <Text style={{ color: THEME.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>UPDATE LOG</Text>
                 </View>
                 <Text style={{ color: THEME.textMuted, fontSize: 12, fontWeight: '700', marginLeft: 8 }}>
-                  v2.1.2 · Scroll history
+                  v2.2 · Scroll history
                 </Text>
               </View>
               <TouchableOpacity onPress={dismissUpdateLog} style={{ padding: 4 }} accessibilityLabel="Close update log">
@@ -8248,6 +8482,77 @@ function KatTrackerApp() {
           </View>
         </View>
       </Modal>
+
+      <AdminStudioModal
+        visible={adminStudioVisible}
+        onClose={() => setAdminStudioVisible(false)}
+        profile={profile}
+        cat={cat}
+        monsterState={monsterState}
+        currentBalance={currentCoinBalance}
+        adminOverrides={adminOverrides}
+        onUpdateOverrides={handleAdminUpdateOverrides}
+        onClearOverrides={handleAdminClearOverrides}
+        onAddCoins={handleAdminAddCoins}
+        onSetExactCoins={handleAdminSetExactCoins}
+        onAddRewardPacks={handleAdminAddRewardPacks}
+        onToggleInfinitePacks={handleAdminToggleInfinitePacks}
+        onOpenPackNow={() => {
+          setMonsterPackIsReward(true);
+          setMonsterPackVisible(true);
+        }}
+        onUnlockAllMonsters={handleAdminUnlockAllMonsters}
+        onClearMonsters={handleAdminClearMonsters}
+        onUnlockAllKatGear={handleAdminUnlockAllKatGear}
+        onRenameKat={(name) => handleCatChange({ ...cat, name })}
+        onToggleFedToday={() => {
+          const isFed = cat?.lastCheckInDate === todayStr;
+          handleCatChange({
+            ...cat,
+            lastCheckInDate: isFed ? null : todayStr,
+            lastFedAt: isFed ? null : Date.now(),
+          });
+        }}
+        todayStr={todayStr}
+        onSetMoodOverride={setAdminMoodOverride}
+        currentMoodOverride={adminMoodOverride}
+        onQuickSetPr={handleAdminQuickSetPr}
+        onApplyPrPreset={handleAdminApplyPrPreset}
+        onPreviewPrBanner={(exName, weightVal) => handlePR(exName || 'Flat Bench Press (Barbell)', { weight: parseDecimal(weightVal, 120), reps: 5 })}
+        onPreviewCompleteModal={() => {
+          const prevLv = Math.max(1, (profile?.level || 1) - 1);
+          setCompleteData({
+            xpBefore: profile.xp - 180,
+            xpAfter: profile.xp,
+            levelBefore: prevLv,
+            levelAfter: profile.level,
+            xpGained: 180,
+            coinsGained: coinsForLevel(profile.level),
+            streak: Math.max(1, profile.currentStreak || 1),
+            multiplier: profile.multiplier || 1,
+            sessionVolume: 3420,
+            sessionSets: 12,
+            sessionDurationSeconds: 2520,
+            prCount: 2,
+            newAchievements: [],
+            rewardPackEarned: true,
+          });
+        }}
+        onQuickLogWorkout={handleAdminQuickLogWorkout}
+        onSimulateLiveStatus={handleAdminSimulateLiveStatus}
+        onAddBotFriend={handleAdminAddBotFriend}
+        onForceSync={() => {
+          if (!authUser?.id) return;
+          const uname =
+            cloudProfile?.username ||
+            authUser.user_metadata?.username ||
+            String(authUser.email || '').split('@')[0] ||
+            'lifter';
+          runCloudSyncWithState(authUser, uname, buildFullStateSnapshot());
+          refreshFriendsState();
+        }}
+        onLockAdmin={handleAdminLock}
+      />
 
       {!isWide && (timerSeconds > 0 || timerActive) ? (
         <View style={[styles.floatingTimerDock, { bottom: Math.max(insets.bottom, Platform.OS === 'web' ? 18 : 12) + 64 }]}>
