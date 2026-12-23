@@ -457,6 +457,17 @@ const STORAGE_KEYS = {
 const IMPORT_POPUP_VERSION = '2026-12-20-importer-ranks-v2';
 
 const CURRENT_UPDATE = {
+  id: '2026-12-23-patch-2.1.2-live-workout-fix',
+  version: '2.1.2',
+  badge: 'PATCH 2.1.2',
+  title: 'Live Friend Training Fix',
+  items: [
+    { icon: 'pulse-outline', text: 'Fixed live status sync after login/hydration so friends immediately see Training: <Workout Name> · <Duration> instead of "Working out now"' },
+    { icon: 'create-outline', text: 'Live Friends refresh when opening Friends tab + tap-to-rename Spontaneous workouts mid-session' }
+  ]
+};
+
+const PATCH_2_1_UPDATE = {
   id: '2026-12-23-patch-2.1-live-workout-and-save-fix',
   version: '2.1',
   badge: 'PATCH 2.1',
@@ -546,6 +557,7 @@ const PATCH_2_0_UPDATE = {
 
 const UPDATE_HISTORY = [
   CURRENT_UPDATE,
+  PATCH_2_1_UPDATE,
   PATCH_2_0_6_UPDATE,
   PATCH_2_0_5_UPDATE,
   PATCH_2_0_4_UPDATE,
@@ -1937,6 +1949,7 @@ function KatTrackerApp() {
   const [activePagerIndex, setActivePagerIndex] = useState(0);
 
   const [isSpontaneousMode, setIsSpontaneousMode] = useState(false);
+  const [spontaneousTitle, setSpontaneousTitle] = useState('Spontaneous Session');
   const [spontaneousExercises, setSpontaneousExercises] = useState([]);
   const [spontaneousExInput, setSpontaneousExInput] = useState('');
   const [spontaneousSetsInput, setSpontaneousSetsInput] = useState(String(DEFAULT_SETS));
@@ -2028,6 +2041,7 @@ function KatTrackerApp() {
   const [authUser, setAuthUser] = useState(null);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [cloudProfile, setCloudProfile] = useState(null);
+  const [cloudHydrated, setCloudHydrated] = useState(false);
   const [syncStatus, setSyncStatus] = useState('idle');
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [profileSubTab, setProfileSubTab] = useState('profile');
@@ -2046,6 +2060,7 @@ function KatTrackerApp() {
   const lastLoadedUserIdRef = useRef(null);
   const syncTimerRef = useRef(null);
   const lastLiveStatusRef = useRef(null);
+  const liveWorkoutAnchorRef = useRef(null);
 
   // Rest timer
   useEffect(() => {
@@ -2516,10 +2531,33 @@ function KatTrackerApp() {
     }
   }, [authUser?.id]);
 
-  const isCurrentlyWorkingOut = isGymDayChecked || isSpontaneousMode || !!workoutStartedAt;
+  const currentActiveRoutine = useMemo(() => {
+    if (impromptuRoutine) {
+      return routines.find(r => r.id === impromptuRoutine.id) || impromptuRoutine;
+    }
+    const day = getTodayDayName();
+    const scheduledId = schedule[day];
+    return routines.find(r => r.id === scheduledId) || null;
+  }, [schedule, routines, impromptuRoutine]);
+
+  const isCurrentlyWorkingOut = !isEditingSavedWorkout && (isGymDayChecked || isSpontaneousMode || !!workoutStartedAt);
   const activeWorkoutTitle = isCurrentlyWorkingOut
-    ? (String(currentActiveRoutine?.name || '').trim() || (isSpontaneousMode ? 'Spontaneous Session' : 'Workout'))
+    ? (isSpontaneousMode
+        ? (String(spontaneousTitle || '').trim() || 'Spontaneous Session')
+        : (String(currentActiveRoutine?.name || '').trim() || 'Workout'))
     : null;
+
+  if (isCurrentlyWorkingOut) {
+    if (workoutStartedAt) {
+      liveWorkoutAnchorRef.current = workoutStartedAt;
+    } else if (!liveWorkoutAnchorRef.current) {
+      liveWorkoutAnchorRef.current = workoutElapsedSeconds > 0
+        ? (Date.now() - (workoutElapsedSeconds * 1000))
+        : Date.now();
+    }
+  } else {
+    liveWorkoutAnchorRef.current = null;
+  }
 
   const runCloudSyncWithState = async (userObj, usernameVal, stateSnap) => {
     if (!isSupabaseConfigured || !userObj?.id) return;
@@ -2541,6 +2579,7 @@ function KatTrackerApp() {
         resolveExerciseCategory: resolveExerciseCategories,
       });
       const workoutRows = buildWorkoutRowsForCloud(userObj.id, stateSnap.history);
+      const anchorMs = isCurrentlyWorkingOut ? (workoutStartedAt || liveWorkoutAnchorRef.current || Date.now()) : null;
       await syncFullStateToCloud({
         userId: userObj.id,
         username: usernameVal,
@@ -2551,8 +2590,7 @@ function KatTrackerApp() {
           isWorkingOut: isCurrentlyWorkingOut,
           currentWorkoutName: activeWorkoutTitle,
           lastWorkoutAt: getLatestWorkoutIso(stateSnap.history),
-          currentWorkoutStartedAt:
-            isCurrentlyWorkingOut && workoutStartedAt ? new Date(workoutStartedAt).toISOString() : null,
+          currentWorkoutStartedAt: anchorMs ? new Date(anchorMs).toISOString() : null,
         },
       });
       setSyncStatus('synced');
@@ -2651,6 +2689,7 @@ function KatTrackerApp() {
         await AsyncStorage.setItem(migratedFlagKey, '1');
         if (!cancelled) {
           cloudHydratedRef.current = true;
+          setCloudHydrated(true);
           const freshBundle = await fetchCloudBundle(authUser.id);
           if (!cancelled && freshBundle?.profileRow) {
             setCloudProfile(freshBundle.profileRow);
@@ -2659,6 +2698,7 @@ function KatTrackerApp() {
         }
       } catch (e) {
         cloudHydratedRef.current = true;
+        if (!cancelled) setCloudHydrated(true);
       }
     })();
 
@@ -2675,6 +2715,17 @@ function KatTrackerApp() {
     }, 45000);
     return () => clearInterval(intervalId);
   }, [authUser?.id, refreshFriendsState]);
+
+  // Immediately refresh & poll faster while viewing Profile -> Friends
+  useEffect(() => {
+    if (!isSupabaseConfigured || !authUser?.id) return undefined;
+    if (currentTab !== 'profile' || profileSubTab !== 'friends') return undefined;
+    refreshFriendsState();
+    const fastId = setInterval(() => {
+      refreshFriendsState();
+    }, 15000);
+    return () => clearInterval(fastId);
+  }, [authUser?.id, currentTab, profileSubTab, refreshFriendsState]);
 
   // Debounced auto-sync to Supabase whenever user data changes while signed in
   useEffect(() => {
@@ -2712,20 +2763,21 @@ function KatTrackerApp() {
     weeklyGoal,
   ]);
 
-  // Live "Working out now" / "last_workout_at" status sync
+  // Live "Training: <Workout> · <Duration>" / "last_workout_at" status sync
   useEffect(() => {
-    if (!isSupabaseConfigured || !authUser?.id || !cloudHydratedRef.current) return;
-    const statusKey = `${isCurrentlyWorkingOut ? '1' : '0'}::${workoutStartedAt || 0}::${activeWorkoutTitle || ''}`;
+    if (!isSupabaseConfigured || !authUser?.id || !cloudHydrated) return;
+    const anchorMs = isCurrentlyWorkingOut ? (workoutStartedAt || liveWorkoutAnchorRef.current || Date.now()) : 0;
+    const statusKey = `${authUser.id}::${isCurrentlyWorkingOut ? '1' : '0'}::${anchorMs}::${activeWorkoutTitle || ''}`;
     if (lastLiveStatusRef.current === statusKey) return;
     lastLiveStatusRef.current = statusKey;
     updateLiveWorkoutStatusInCloud({
       userId: authUser.id,
       isWorkingOut: isCurrentlyWorkingOut,
       workoutName: activeWorkoutTitle,
-      startedAtMs: workoutStartedAt || Date.now(),
+      startedAtMs: anchorMs || null,
       lastWorkoutAtIso: !isCurrentlyWorkingOut ? getLatestWorkoutIso(history) : undefined,
     }).catch(() => {});
-  }, [authUser?.id, isCurrentlyWorkingOut, workoutStartedAt, activeWorkoutTitle]);
+  }, [authUser?.id, cloudHydrated, isCurrentlyWorkingOut, workoutStartedAt, activeWorkoutTitle]);
 
   const handleCloudLogout = async () => {
     try {
@@ -2740,6 +2792,8 @@ function KatTrackerApp() {
       setAuthUser(null);
       setCloudProfile(null);
       cloudHydratedRef.current = false;
+      setCloudHydrated(false);
+      lastLiveStatusRef.current = null;
       lastLoadedUserIdRef.current = null;
     } catch (e) {
       Alert.alert('Error', 'Could not log out.');
@@ -3487,6 +3541,7 @@ function KatTrackerApp() {
     setEditingHistoryDate(null);
     setImpromptuRoutine(null);
     setIsSpontaneousMode(true);
+    setSpontaneousTitle('Spontaneous Session');
     setSpontaneousExercises([]);
     setActiveWorkoutLogs({});
     setWorkoutNote('');
@@ -3721,6 +3776,7 @@ function KatTrackerApp() {
     setIsGymDayChecked(false);
     setImpromptuRoutine(null);
     setIsSpontaneousMode(false);
+    setSpontaneousTitle('Spontaneous Session');
     setSpontaneousExercises([]);
     setActiveWorkoutLogs({});
     setWorkoutNote('');
@@ -3745,7 +3801,7 @@ function KatTrackerApp() {
       : null;
 
     persistWorkoutToHistory(
-      editingEntry?.routineName || 'Spontaneous Session',
+      editingEntry?.routineName || String(spontaneousTitle || '').trim() || 'Spontaneous Session',
       editingEntry?.color || THEME.accent,
       spontaneousExercises
     );
@@ -4072,14 +4128,6 @@ function KatTrackerApp() {
     setSelectedScheduleDay(null);
   };
 
-  const currentActiveRoutine = useMemo(() => {
-    const day = getTodayDayName();
-    const scheduledId = schedule[day];
-    const foundScheduled = routines.find(r => r.id === scheduledId);
-    // Prefer on-the-fly / extra session picks over the weekly schedule
-    return impromptuRoutine || foundScheduled;
-  }, [schedule, routines, impromptuRoutine]);
-
   // Init logs for scheduled/impromptu routine without wiping in-progress sets
   useEffect(() => {
     if (!currentActiveRoutine || isSpontaneousMode || isEditingSavedWorkout) return;
@@ -4128,6 +4176,7 @@ function KatTrackerApp() {
       impromptuRoutine,
       isGymDayChecked,
       isSpontaneousMode,
+      spontaneousTitle,
       spontaneousExercises,
       sessionExtraExercises,
       unilateralOverrides,
@@ -4141,7 +4190,7 @@ function KatTrackerApp() {
     });
   }, [
     loading, activeWorkoutLogs, impromptuRoutine, isGymDayChecked, isSpontaneousMode,
-    spontaneousExercises, sessionExtraExercises, unilateralOverrides, sessionExerciseSwaps,
+    spontaneousTitle, spontaneousExercises, sessionExtraExercises, unilateralOverrides, sessionExerciseSwaps,
     isEditingSavedWorkout, editingSessionIndex, editingHistoryDate, workoutNote,
     workoutStartedAt, draftElapsedSeconds, currentActiveRoutine?.id
   ]);
@@ -5132,7 +5181,7 @@ function KatTrackerApp() {
               accessibilityLabel="Open update log"
             >
               <Ionicons name="sparkles-outline" size={12} color={THEME.accent} />
-              <Text style={styles.topUpdatePillText}>Patch 2.1</Text>
+              <Text style={styles.topUpdatePillText}>Patch 2.1.2</Text>
             </TouchableOpacity>
 
             {(workoutStartedAt || isSpontaneousMode || isGymDayChecked) ? (
@@ -5235,7 +5284,7 @@ function KatTrackerApp() {
               accessibilityLabel="Open update log"
             >
               <Ionicons name="sparkles-outline" size={11} color={THEME.accent} />
-              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.1</Text>
+              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.1.2</Text>
             </TouchableOpacity>
 
             {(workoutStartedAt || ((isSpontaneousMode || isGymDayChecked) && workoutElapsedSeconds > 0)) ? (
@@ -7599,7 +7648,7 @@ function KatTrackerApp() {
                   <Text style={{ color: THEME.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>UPDATE LOG</Text>
                 </View>
                 <Text style={{ color: THEME.textMuted, fontSize: 12, fontWeight: '700', marginLeft: 8 }}>
-                  v2.1 · Scroll history
+                  v2.1.2 · Scroll history
                 </Text>
               </View>
               <TouchableOpacity onPress={dismissUpdateLog} style={{ padding: 4 }} accessibilityLabel="Close update log">

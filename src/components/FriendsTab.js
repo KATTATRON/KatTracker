@@ -87,8 +87,9 @@ export function FriendsTab({
   const [searchResults, setSearchResults] = useState([]);
   const [searchMessage, setSearchMessage] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
-  const [selectedFriend, setSelectedFriend] = useState(null);
+  const [selectedFriendId, setSelectedFriendId] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const selectedFriend = friends.find((f) => f.id === selectedFriendId) || null;
 
   useEffect(() => {
     const anyLive = friends.some((f) => !!f?.is_working_out);
@@ -179,7 +180,7 @@ export function FriendsTab({
       async () => {
         try {
           await removeFriendshipById(friend.friendship_id);
-          setSelectedFriend(null);
+          setSelectedFriendId(null);
           onRefreshFriends && (await onRefreshFriends());
         } catch (e) {
           Alert.alert('Error', e?.message || 'Could not remove friend.');
@@ -384,7 +385,7 @@ export function FriendsTab({
               <TouchableOpacity
                 key={friend.id}
                 style={[st.friendRow, isLive && st.friendRowLive]}
-                onPress={() => setSelectedFriend(friend)}
+                onPress={() => setSelectedFriendId(friend.id)}
                 activeOpacity={0.82}
               >
                 <View style={{ marginRight: 12 }}>
@@ -422,7 +423,7 @@ export function FriendsTab({
 
       <FriendDetailModal
         friend={selectedFriend}
-        onClose={() => setSelectedFriend(null)}
+        onClose={() => setSelectedFriendId(null)}
         onRemove={handleRemoveFriend}
       />
     </View>
