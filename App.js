@@ -457,6 +457,17 @@ const STORAGE_KEYS = {
 const IMPORT_POPUP_VERSION = '2026-12-20-importer-ranks-v2';
 
 const CURRENT_UPDATE = {
+  id: '2026-12-23-patch-2.1-live-workout-and-save-fix',
+  version: '2.1',
+  badge: 'PATCH 2.1',
+  title: 'Live Friend Training & Set Save Fix',
+  items: [
+    { icon: 'pulse-outline', text: 'Live Friend Status: see which workout your friends are doing and how long they have been training (e.g. Training: Push Day · 34m)' },
+    { icon: 'shield-checkmark-outline', text: 'Fixed Set Saving Bug: weight & reps never drop to 0 on fast finishes or comma decimals (e.g. 45,5 kg × 5,5 reps)' }
+  ]
+};
+
+const PATCH_2_0_6_UPDATE = {
   id: '2026-12-21-patch-2.0.6-friend-search-banner',
   version: '2.0.6',
   badge: 'PATCH 2.0.6',
@@ -535,6 +546,7 @@ const PATCH_2_0_UPDATE = {
 
 const UPDATE_HISTORY = [
   CURRENT_UPDATE,
+  PATCH_2_0_6_UPDATE,
   PATCH_2_0_5_UPDATE,
   PATCH_2_0_4_UPDATE,
   PATCH_2_0_3_UPDATE,
@@ -1426,7 +1438,7 @@ function ExerciseSetLogger({
                   keyboardType="decimal-pad"
                   inputMode="decimal"
                   editable
-                  value={st.weight ?? ''}
+                  value={st.weight != null ? String(st.weight) : ''}
                   onChangeText={(val) => onUpdateCell(exercise.id, setIndex, 'weight', val)}
                 />
               </View>
@@ -1439,7 +1451,7 @@ function ExerciseSetLogger({
                   keyboardType="decimal-pad"
                   inputMode="decimal"
                   editable
-                  value={st.reps ?? ''}
+                  value={st.reps != null ? String(st.reps) : ''}
                   onChangeText={(val) => onUpdateCell(exercise.id, setIndex, 'reps', val)}
                 />
               </View>
@@ -1509,7 +1521,7 @@ function ExerciseSetLogger({
                   keyboardType="decimal-pad"
                   inputMode="decimal"
                   editable
-                  value={st.weight ?? ''}
+                  value={st.weight != null ? String(st.weight) : ''}
                   onChangeText={(val) => onUpdateCell(exercise.id, setIndex, 'weight', val)}
                 />
               </View>
@@ -1522,7 +1534,7 @@ function ExerciseSetLogger({
                   keyboardType="decimal-pad"
                   inputMode="decimal"
                   editable
-                  value={st.reps ?? ''}
+                  value={st.reps != null ? String(st.reps) : ''}
                   onChangeText={(val) => onUpdateCell(exercise.id, setIndex, 'reps', val)}
                 />
               </View>
@@ -1902,7 +1914,15 @@ function KatTrackerApp() {
   const [timerDuration, setTimerDuration] = useState(180);
 
   const [isGymDayChecked, setIsGymDayChecked] = useState(false);
-  const [activeWorkoutLogs, setActiveWorkoutLogs] = useState({});
+  const [activeWorkoutLogs, _setActiveWorkoutLogs] = useState({});
+  const activeWorkoutLogsRef = useRef({});
+  const setActiveWorkoutLogs = useCallback((updater) => {
+    _setActiveWorkoutLogs((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      activeWorkoutLogsRef.current = next || {};
+      return next;
+    });
+  }, []);
   const [impromptuRoutine, setImpromptuRoutine] = useState(null);
   const [isEditingSavedWorkout, setIsEditingSavedWorkout] = useState(false);
   const [editingSessionIndex, setEditingSessionIndex] = useState(null);
@@ -2215,7 +2235,7 @@ function KatTrackerApp() {
         const best = { bench: 0, squat: 0, deadlift: 0 };
         parsedPrs.forEach((pr) => {
           const lift = matchBig3Lift(pr.exercise);
-          const w = parseFloat(pr.weight) || 0;
+          const w = parseDecimal(pr.weight, 0);
           if (lift && w > best[lift]) best[lift] = w;
         });
         const initialCoins = Math.floor(best.bench) + Math.floor(best.squat) + Math.floor(best.deadlift);
@@ -2497,6 +2517,9 @@ function KatTrackerApp() {
   }, [authUser?.id]);
 
   const isCurrentlyWorkingOut = isGymDayChecked || isSpontaneousMode || !!workoutStartedAt;
+  const activeWorkoutTitle = isCurrentlyWorkingOut
+    ? (String(currentActiveRoutine?.name || '').trim() || (isSpontaneousMode ? 'Spontaneous Session' : 'Workout'))
+    : null;
 
   const runCloudSyncWithState = async (userObj, usernameVal, stateSnap) => {
     if (!isSupabaseConfigured || !userObj?.id) return;
@@ -2526,6 +2549,7 @@ function KatTrackerApp() {
         workoutRows,
         liveStatus: {
           isWorkingOut: isCurrentlyWorkingOut,
+          currentWorkoutName: activeWorkoutTitle,
           lastWorkoutAt: getLatestWorkoutIso(stateSnap.history),
           currentWorkoutStartedAt:
             isCurrentlyWorkingOut && workoutStartedAt ? new Date(workoutStartedAt).toISOString() : null,
@@ -2691,16 +2715,17 @@ function KatTrackerApp() {
   // Live "Working out now" / "last_workout_at" status sync
   useEffect(() => {
     if (!isSupabaseConfigured || !authUser?.id || !cloudHydratedRef.current) return;
-    const statusKey = `${isCurrentlyWorkingOut ? '1' : '0'}::${workoutStartedAt || 0}`;
+    const statusKey = `${isCurrentlyWorkingOut ? '1' : '0'}::${workoutStartedAt || 0}::${activeWorkoutTitle || ''}`;
     if (lastLiveStatusRef.current === statusKey) return;
     lastLiveStatusRef.current = statusKey;
     updateLiveWorkoutStatusInCloud({
       userId: authUser.id,
       isWorkingOut: isCurrentlyWorkingOut,
+      workoutName: activeWorkoutTitle,
       startedAtMs: workoutStartedAt || Date.now(),
       lastWorkoutAtIso: !isCurrentlyWorkingOut ? getLatestWorkoutIso(history) : undefined,
     }).catch(() => {});
-  }, [authUser?.id, isCurrentlyWorkingOut, workoutStartedAt]);
+  }, [authUser?.id, isCurrentlyWorkingOut, workoutStartedAt, activeWorkoutTitle]);
 
   const handleCloudLogout = async () => {
     try {
@@ -3561,9 +3586,10 @@ function KatTrackerApp() {
   };
 
   const persistWorkoutToHistory = (routineName, color, exercisesList) => {
+    const latestLogs = activeWorkoutLogsRef.current || activeWorkoutLogs;
     const structuredExercises = exercisesList
       .map(ex => {
-        const setsFilled = activeWorkoutLogs[ex.id] || [];
+        const setsFilled = latestLogs[ex.id] || [];
         const exUni = isExerciseUnilateral(ex);
         let workingCounter = 0;
         const performedSets = getPerformedSets(setsFilled).map(s => {
@@ -3648,7 +3674,7 @@ function KatTrackerApp() {
         const lift = matchBig3Lift(ex.name);
         if (!lift) return;
         getWorkingPerformedSets(ex.sets).forEach((st) => {
-          const w = parseFloat(st.weight) || 0;
+          const w = parseDecimal(st.weight, 0);
           if (w > (sessionLiftMax[lift] || 0)) sessionLiftMax[lift] = w;
         });
       });
@@ -3932,7 +3958,7 @@ function KatTrackerApp() {
         if (!key) return;
         const lift = matchBig3Lift(ex.name);
         getWorkingPerformedSets(ex.sets).forEach((st) => {
-          const w = parseFloat(st.weight) || 0;
+          const w = parseDecimal(st.weight, 0);
           if (w <= 0) return;
           if (!importedPeaks[key] || w > importedPeaks[key].weight) {
             importedPeaks[key] = { exercise: ex.name, weight: w, date: dateStr };
@@ -3947,7 +3973,7 @@ function KatTrackerApp() {
     const existingPrMaxByKey = {};
     prs.forEach((p) => {
       const key = normalizeImportExerciseKey(p.exercise);
-      const w = parseFloat(p.weight) || 0;
+      const w = parseDecimal(p.weight, 0);
       if (key && w > (existingPrMaxByKey[key] || 0)) existingPrMaxByKey[key] = w;
     });
 
@@ -4124,11 +4150,11 @@ function KatTrackerApp() {
     const cleanValue = (field === 'weight' || field === 'reps')
       ? sanitizeDecimalInput(value)
       : value;
-    const prevSet = activeWorkoutLogs?.[exId]?.[setIndex] || emptySet();
+    const prevSet = activeWorkoutLogsRef.current?.[exId]?.[setIndex] || emptySet();
     const previewSet = { ...prevSet, [field]: cleanValue };
-    const wNum = parseDecimal(previewSet.weight);
-    const rNum = parseDecimal(previewSet.reps);
-    const hasValidWeight = String(previewSet.weight ?? '').trim() !== '' && Number.isFinite(wNum) && wNum >= 0;
+    const wNum = parseDecimal(previewSet.weight, NaN);
+    const rNum = parseDecimal(previewSet.reps, NaN);
+    const hasValidWeight = String(previewSet.weight ?? '').trim() !== '' && Number.isFinite(wNum) && wNum > 0;
     const hasValidReps = String(previewSet.reps ?? '').trim() !== '' && Number.isFinite(rNum) && rNum > 0;
     const willAutoComplete = hasValidWeight && hasValidReps && !prevSet.manuallyUnchecked;
     const shouldStartTimer = !prevSet.done && willAutoComplete;
@@ -4139,9 +4165,9 @@ function KatTrackerApp() {
       if (!row[setIndex]) row[setIndex] = emptySet();
       const current = row[setIndex];
       const next = { ...current, [field]: cleanValue };
-      const nextW = parseDecimal(next.weight);
-      const nextR = parseDecimal(next.reps);
-      const validW = String(next.weight ?? '').trim() !== '' && Number.isFinite(nextW) && nextW >= 0;
+      const nextW = parseDecimal(next.weight, NaN);
+      const nextR = parseDecimal(next.reps, NaN);
+      const validW = String(next.weight ?? '').trim() !== '' && Number.isFinite(nextW) && nextW > 0;
       const validR = String(next.reps ?? '').trim() !== '' && Number.isFinite(nextR) && nextR > 0;
       if (validW && validR) {
         if (!current.manuallyUnchecked) {
@@ -4153,6 +4179,7 @@ function KatTrackerApp() {
       }
       row[setIndex] = next;
       updated[exId] = row;
+      activeWorkoutLogsRef.current = updated;
       return updated;
     });
 
@@ -5105,7 +5132,7 @@ function KatTrackerApp() {
               accessibilityLabel="Open update log"
             >
               <Ionicons name="sparkles-outline" size={12} color={THEME.accent} />
-              <Text style={styles.topUpdatePillText}>Patch 2.0.6</Text>
+              <Text style={styles.topUpdatePillText}>Patch 2.1</Text>
             </TouchableOpacity>
 
             {(workoutStartedAt || isSpontaneousMode || isGymDayChecked) ? (
@@ -5208,7 +5235,7 @@ function KatTrackerApp() {
               accessibilityLabel="Open update log"
             >
               <Ionicons name="sparkles-outline" size={11} color={THEME.accent} />
-              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.0.6</Text>
+              <Text style={[styles.topUpdatePillText, { fontSize: 10 }]}>v2.1</Text>
             </TouchableOpacity>
 
             {(workoutStartedAt || ((isSpontaneousMode || isGymDayChecked) && workoutElapsedSeconds > 0)) ? (
@@ -6355,7 +6382,7 @@ function KatTrackerApp() {
             ) : (
               <>
                 {(() => {
-                  const sortedPrs = [...prs].sort((a, b) => (parseFloat(b.weight) || 0) - (parseFloat(a.weight) || 0));
+                  const sortedPrs = [...prs].sort((a, b) => parseDecimal(b?.weight, 0) - parseDecimal(a?.weight, 0));
                   const heaviestPr = sortedPrs[0];
                   const latestPr = [...prs].sort((a, b) => (a.date < b.date ? 1 : -1))[0];
                   const q = prSearchQuery.trim().toLowerCase();
@@ -7572,7 +7599,7 @@ function KatTrackerApp() {
                   <Text style={{ color: THEME.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>UPDATE LOG</Text>
                 </View>
                 <Text style={{ color: THEME.textMuted, fontSize: 12, fontWeight: '700', marginLeft: 8 }}>
-                  v2.0.6 · Scroll history
+                  v2.1 · Scroll history
                 </Text>
               </View>
               <TouchableOpacity onPress={dismissUpdateLog} style={{ padding: 4 }} accessibilityLabel="Close update log">

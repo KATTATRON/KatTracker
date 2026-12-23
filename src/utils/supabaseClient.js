@@ -367,6 +367,7 @@ export async function syncFullStateToCloud({
     is_working_out: !!liveStatus?.isWorkingOut,
     last_workout_at: liveStatus?.lastWorkoutAt || null,
     current_workout_started_at: liveStatus?.currentWorkoutStartedAt || null,
+    current_workout_name: liveStatus?.isWorkingOut ? (String(liveStatus?.currentWorkoutName || '').trim() || null) : null,
     updated_at: nowIso,
   };
 
@@ -408,6 +409,7 @@ export async function syncFullStateToCloud({
 export async function updateLiveWorkoutStatusInCloud({
   userId,
   isWorkingOut,
+  workoutName = null,
   startedAtMs = null,
   lastWorkoutAtIso = undefined,
 }) {
@@ -415,12 +417,17 @@ export async function updateLiveWorkoutStatusInCloud({
   const patch = {
     is_working_out: !!isWorkingOut,
     current_workout_started_at: isWorkingOut && startedAtMs ? new Date(startedAtMs).toISOString() : null,
+    current_workout_name: isWorkingOut ? (String(workoutName || '').trim() || null) : null,
     updated_at: new Date().toISOString(),
   };
   if (lastWorkoutAtIso !== undefined) {
     patch.last_workout_at = lastWorkoutAtIso;
   }
-  await supabase.from('profiles').update(patch).eq('id', userId);
+  const { error } = await supabase.from('profiles').update(patch).eq('id', userId);
+  if (error && String(error.message || '').includes('current_workout_name')) {
+    const { current_workout_name, ...fallbackPatch } = patch;
+    await supabase.from('profiles').update(fallbackPatch).eq('id', userId);
+  }
 }
 
 // ---------- ZERO-DATA-LOSS LOCAL <-> CLOUD MERGE ----------

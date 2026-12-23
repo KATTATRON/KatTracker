@@ -22,7 +22,7 @@ import {
   CARD_BY_ID,
 } from '../../Monster';
 import { RankShield, getTierMeta, fmtRankKg } from '../../StrengthRanks';
-import { formatCommaDecimal } from '../utils/numberFormat';
+import { formatCommaDecimal, parseDecimal } from '../utils/numberFormat';
 import {
   fetchFriendWorkouts,
   formatTimeAgoLabel,
@@ -54,6 +54,26 @@ function formatDurationBadge(seconds) {
   return `${s}s`;
 }
 
+function formatLiveElapsed(startedAtIso, nowMs = Date.now()) {
+  if (!startedAtIso) return null;
+  const startMs = Date.parse(startedAtIso);
+  if (!Number.isFinite(startMs) || startMs <= 0) return null;
+  const totalMins = Math.max(0, Math.floor((nowMs - startMs) / 60000));
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
+function formatLiveWorkoutStatus(friend, nowMs = Date.now()) {
+  const name = String(friend?.current_workout_name || '').trim();
+  const elapsed = formatLiveElapsed(friend?.current_workout_started_at, nowMs);
+  if (name && elapsed) return `Training: ${name} · ${elapsed}`;
+  if (name) return `Training: ${name}`;
+  if (elapsed) return `Working out now · ${elapsed}`;
+  return 'Working out now';
+}
+
 export function FriendsTab({
   userId,
   friends = [],
@@ -68,6 +88,15 @@ export function FriendsTab({
   const [searchMessage, setSearchMessage] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const [selectedFriend, setSelectedFriend] = useState(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const anyLive = friends.some((f) => !!f?.is_working_out);
+    if (!anyLive) return undefined;
+    setNowMs(Date.now());
+    const id = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(id);
+  }, [friends]);
 
   const runUserSearch = async (rawQuery, isSubmit = false) => {
     const q = String(rawQuery || '').trim();
@@ -348,7 +377,7 @@ export function FriendsTab({
             const fCat = sanitizeCat(friend.kat_data || defaultCat());
             const isLive = !!friend.is_working_out;
             const statusText = isLive
-              ? 'Working out now'
+              ? formatLiveWorkoutStatus(friend, nowMs)
               : formatTimeAgoLabel(friend.last_workout_at);
 
             return (
@@ -406,6 +435,14 @@ function FriendDetailModal({ friend, onClose, onRemove }) {
   const [loadingWorkouts, setLoadingWorkouts] = useState(false);
   const [expandedWorkoutId, setExpandedWorkoutId] = useState(null);
   const [binderVisible, setBinderVisible] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!friend?.is_working_out) return undefined;
+    setNowMs(Date.now());
+    const id = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(id);
+  }, [friend?.id, friend?.is_working_out]);
 
   useEffect(() => {
     if (!friend?.id) return;
@@ -434,7 +471,7 @@ function FriendDetailModal({ friend, onClose, onRemove }) {
 
   const ranks = Array.isArray(friend.strength_ranks) ? friend.strength_ranks : [];
   const prsList = Array.isArray(friend.prs_data) ? friend.prs_data : [];
-  const sortedPrs = [...prsList].sort((a, b) => (parseFloat(b.weight) || 0) - (parseFloat(a.weight) || 0));
+  const sortedPrs = [...prsList].sort((a, b) => parseDecimal(b?.weight, 0) - parseDecimal(a?.weight, 0));
   const isLive = !!friend.is_working_out;
   const skinMeta = SKINS[fCat.equipped?.skin] || SKINS.classic;
 
@@ -459,7 +496,7 @@ function FriendDetailModal({ friend, onClose, onRemove }) {
                   ]}
                 />
                 <Text style={[st.muted, isLive && { color: '#22C55E', fontWeight: '800' }]}>
-                  {isLive ? 'Working out now' : formatTimeAgoLabel(friend.last_workout_at)}
+                  {isLive ? formatLiveWorkoutStatus(friend, nowMs) : formatTimeAgoLabel(friend.last_workout_at)}
                 </Text>
               </View>
             </View>

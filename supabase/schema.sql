@@ -19,9 +19,12 @@ create table if not exists public.profiles (
   is_working_out boolean not null default false,
   last_workout_at timestamptz,
   current_workout_started_at timestamptz,
+  current_workout_name text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.profiles add column if not exists current_workout_name text;
 
 create unique index if not exists profiles_username_lower_uidx
   on public.profiles (lower(username));
