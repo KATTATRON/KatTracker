@@ -1,5 +1,5 @@
 // KatTracker service worker: works offline at the gym.
-const CACHE = 'kattracker-v2.2';
+const CACHE = 'kattracker-v2.2.1';
 const CORE = ['/', '/manifest.json', '/favicon.png', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (e) => {

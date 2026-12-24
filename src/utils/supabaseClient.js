@@ -580,6 +580,7 @@ export function mergeLocalAndCloudStates(localState = {}, cloudState = null) {
       weightLog: { ...(cloudState.weightLog || {}), ...(localState.weightLog || {}) },
       proteinLog: { ...(cloudState.proteinLog || {}), ...(localState.proteinLog || {}) },
       supplementLog: { ...(cloudState.supplementLog || {}), ...(localState.supplementLog || {}) },
+      workoutViewMode: localState.workoutViewMode || cloudState.workoutViewMode || 'step',
     },
   };
 }

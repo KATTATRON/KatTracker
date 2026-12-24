@@ -456,19 +456,21 @@ const STORAGE_KEYS = {
   PR_COINS: '@kat_tracker_pr_coins_v1',
   UPDATE_LOG_VERSION: '@kat_tracker_update_version_v1',
   IMPORT_META: '@kat_tracker_import_meta_v1',
-  ADMIN_OVERRIDES: '@kat_tracker_admin_overrides_v1'
+  ADMIN_OVERRIDES: '@kat_tracker_admin_overrides_v1',
+  WORKOUT_VIEW_MODE: '@kat_tracker_workout_view_mode_v1'
 };
 
 const IMPORT_POPUP_VERSION = '2026-12-20-importer-ranks-v2';
 
 const CURRENT_UPDATE = {
-  id: '2026-12-23-patch-2.2-admin-and-bots',
+  id: '2026-12-24-patch-2.2-workout-view-modes',
   version: '2.2',
   badge: 'PATCH 2.2',
-  title: 'Admin Studio & Showcase Bots',
+  title: 'Patch 2.2 – Workout View Modes',
   items: [
-    { icon: 'construct-outline', text: 'Admin Studio: enter the new secret code to edit level, XP, streak, coins, Kat gear, Monster cards, PRs & live status for videos/testing' },
-    { icon: 'shield-checkmark-outline', text: 'Cleaned up test users & added two hidden showcase accounts (blocked from normal user search & friend requests)' }
+    { icon: 'layers-outline', text: 'New Workout Layout Switcher (Profile): Choose between the classic Step-by-Step view or the new All-in-One Scroll view where all exercises appear on one page.' },
+    { icon: 'people-outline', text: 'Live Friends Workout Status & Timer: See which exact workout your friends are doing and how long they\'ve been training live.' },
+    { icon: 'checkmark-done-outline', text: 'Workout Logging Fix: Fixed a bug where weights or reps could occasionally save as 0.' }
   ]
 };
 
@@ -1666,10 +1668,13 @@ function HorizontalExercisePager({
   renderExercise,
   pagerRef,
   isWide,
-  onActiveIndexChange
+  onActiveIndexChange,
+  viewMode = 'step'
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const swipeStartRef = useRef(null);
+  const isScrollMode = viewMode === 'scroll';
+
   const totalPages = exercises.length + 1;
 
   const goToPage = useCallback((idx) => {
@@ -1699,6 +1704,105 @@ function HorizontalExercisePager({
     return sum + sets.filter((s) => s && s.done).length;
   }, 0);
   const totalSets = exercises.reduce((sum, ex) => sum + (activeWorkoutLogs?.[ex.id]?.length || 0), 0);
+
+  if (isScrollMode) {
+    return (
+      <View style={styles.pagerWrap}>
+        <View style={styles.scrollAllHeader}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+            <View style={styles.pagerIndexPill}>
+              <Ionicons name="layers-outline" size={12} color={THEME.accent} style={{ marginRight: 5 }} />
+              <Text style={styles.pagerCounterText}>
+                All-in-One · {exercises.length} exercise{exercises.length === 1 ? '' : 's'}
+              </Text>
+            </View>
+          </View>
+          <View style={[styles.scrollExSetCount, totalSets > 0 && completedSets === totalSets && styles.scrollExSetCountDone]}>
+            <Text style={[styles.scrollExSetCountText, totalSets > 0 && completedSets === totalSets && { color: THEME.success }]}>
+              {completedSets}/{totalSets} sets
+            </Text>
+          </View>
+        </View>
+
+        {exercises.map((ex, idx) => {
+          const exSets = activeWorkoutLogs?.[ex.id] || [];
+          const exDone = exSets.filter((s) => s && s.done).length;
+          const exAllDone = exSets.length > 0 && exDone === exSets.length;
+          const exMuscles = resolveExerciseCategories(ex.name, customExerciseMuscles);
+          return (
+            <View key={ex.id || idx} style={[styles.scrollExCard, exAllDone && styles.scrollExCardDone]}>
+              <View style={styles.scrollExCardHeader}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, flexWrap: 'wrap' }}>
+                  <View style={styles.pagerIndexPill}>
+                    <Text style={styles.pagerCounterText}>Exercise {idx + 1} / {exercises.length}</Text>
+                  </View>
+                  {exMuscles.length > 0 ? (
+                    <View style={styles.pagerMuscleBadge}>
+                      <Text style={styles.pagerMuscleText}>{exMuscles.slice(0, 2).join(' · ')}</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <View style={[styles.scrollExSetCount, exAllDone && styles.scrollExSetCountDone]}>
+                  {exAllDone ? (
+                    <Ionicons name="checkmark-circle" size={12} color={THEME.success} style={{ marginRight: 4 }} />
+                  ) : null}
+                  <Text style={[styles.scrollExSetCountText, exAllDone && { color: THEME.success }]}>
+                    {exDone}/{exSets.length}
+                  </Text>
+                </View>
+              </View>
+              {renderExercise(ex, idx)}
+            </View>
+          );
+        })}
+
+        <View style={[styles.pagerEndSlide, exercises.length > 0 && { marginTop: 12 }]}>
+          <View style={styles.pagerEndHeader}>
+            <Ionicons name={exercises.length > 0 ? 'flag-outline' : 'barbell-outline'} size={22} color={THEME.accent} />
+            <Text style={styles.pagerEndTitle}>
+              {exercises.length > 0 ? 'Finish Workout' : 'Start Adding Exercises'}
+            </Text>
+          </View>
+          <Text style={styles.pagerEndSub}>
+            {exercises.length > 0
+              ? `${exercises.length} exercise${exercises.length === 1 ? '' : 's'} · ${completedSets}/${totalSets} sets checked`
+              : 'Add your first exercise or jump back to pick a routine.'}
+          </Text>
+
+          {exercises.length > 0 ? (
+            <>
+              <Text style={styles.noteLabel}>Note (optional)</Text>
+              <TextInput
+                style={styles.noteInput}
+                placeholder="How did the session feel?"
+                placeholderTextColor={THEME.textMuted}
+                multiline
+                value={workoutNote}
+                onChangeText={onChangeNote}
+              />
+              <TouchableOpacity style={[styles.primaryButton, { marginTop: 12 }]} onPress={onSaveWorkout}>
+                <Text style={styles.primaryButtonText}>{saveLabel}</Text>
+              </TouchableOpacity>
+            </>
+          ) : null}
+
+          <TouchableOpacity
+            style={[styles.pagerAddExBtn, { marginTop: 10 }]}
+            onPress={onAddExercise}
+          >
+            <Ionicons name="add-circle-outline" size={18} color={THEME.text} style={{ marginRight: 6 }} />
+            <Text style={styles.pagerAddExBtnText}>Add New Exercise</Text>
+          </TouchableOpacity>
+
+          {onCancel ? (
+            <TouchableOpacity style={[styles.clearImpromptuBtn, { marginTop: 12, alignSelf: 'center' }]} onPress={onCancel}>
+              <Text style={{ color: THEME.danger, fontSize: 12, fontWeight: '600' }}>{cancelLabel || 'Cancel'}</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
 
   const isFinishSlide = activeIndex >= exercises.length;
   const currentEx = !isFinishSlide ? exercises[activeIndex] : null;
@@ -2069,6 +2173,7 @@ function KatTrackerApp() {
   const [adminOverrides, setAdminOverrides] = useState({});
   const [adminStudioVisible, setAdminStudioVisible] = useState(false);
   const [adminMoodOverride, setAdminMoodOverride] = useState(null);
+  const [workoutViewMode, setWorkoutViewMode] = useState('step');
 
   const [unilateralOverrides, setUnilateralOverrides] = useState({});
   const [sessionExerciseSwaps, setSessionExerciseSwaps] = useState({});
@@ -2183,6 +2288,12 @@ function KatTrackerApp() {
     rebuildStrengthRankStyles();
     rebuildImportStyles();
     setThemeVersion((v) => v + 1);
+  };
+
+  const handleChangeWorkoutViewMode = (mode) => {
+    const normalized = mode === 'scroll' ? 'scroll' : 'step';
+    setWorkoutViewMode(normalized);
+    saveData(STORAGE_KEYS.WORKOUT_VIEW_MODE, normalized);
   };
   const handlePR = (name, set) => {
     setPrBanner({
@@ -2316,6 +2427,15 @@ function KatTrackerApp() {
         const storedAdminOv = await AsyncStorage.getItem(STORAGE_KEYS.ADMIN_OVERRIDES);
         if (storedAdminOv) setAdminOverrides(JSON.parse(storedAdminOv) || {});
       } catch {}
+      try {
+        const storedViewMode = await AsyncStorage.getItem(STORAGE_KEYS.WORKOUT_VIEW_MODE);
+        if (storedViewMode) {
+          const parsedViewMode = JSON.parse(storedViewMode);
+          if (parsedViewMode === 'scroll' || parsedViewMode === 'step') {
+            setWorkoutViewMode(parsedViewMode);
+          }
+        }
+      } catch {}
 
       const parsedUpdateVer = storedUpdateVer ? JSON.parse(storedUpdateVer) : null;
       const hasExistingUser = !!(storedRoutines || storedHistory || storedPrs || storedCat || storedMonster || parsedUpdateVer);
@@ -2437,6 +2557,7 @@ function KatTrackerApp() {
     weeklyGoal,
     importMeta,
     adminOverrides,
+    workoutViewMode,
   });
 
   const applyFullStateSnapshot = async (snap) => {
@@ -2530,6 +2651,10 @@ function KatTrackerApp() {
     if (snap.adminOverrides && typeof snap.adminOverrides === 'object') {
       setAdminOverrides(snap.adminOverrides);
       await saveData(STORAGE_KEYS.ADMIN_OVERRIDES, snap.adminOverrides);
+    }
+    if (snap.workoutViewMode === 'scroll' || snap.workoutViewMode === 'step') {
+      setWorkoutViewMode(snap.workoutViewMode);
+      await saveData(STORAGE_KEYS.WORKOUT_VIEW_MODE, snap.workoutViewMode);
     }
   };
 
@@ -2792,6 +2917,7 @@ function KatTrackerApp() {
     proteinLog,
     weeklyGoal,
     adminOverrides,
+    workoutViewMode,
   ]);
 
   // Live "Training: <Workout> · <Duration>" / "last_workout_at" status sync
@@ -3899,6 +4025,7 @@ function KatTrackerApp() {
     setSpontaneousExercises([]);
     setActiveWorkoutLogs({});
     setWorkoutNote('');
+    setIsGymDayChecked(false);
     resetLiveSessionExtras();
     haltWorkoutClock(true);
   };
@@ -5922,6 +6049,7 @@ function KatTrackerApp() {
                 <HorizontalExercisePager
                   pagerRef={workoutPagerRef}
                   isWide={isWide}
+                  viewMode={workoutViewMode}
                   onActiveIndexChange={setActivePagerIndex}
                   exercises={spontaneousExercises}
                   activeWorkoutLogs={activeWorkoutLogs}
@@ -6102,6 +6230,7 @@ function KatTrackerApp() {
                       <HorizontalExercisePager
                         pagerRef={workoutPagerRef}
                         isWide={isWide}
+                        viewMode={workoutViewMode}
                         onActiveIndexChange={setActivePagerIndex}
                         exercises={getResolvedRoutineExercises(currentActiveRoutine)}
                         activeWorkoutLogs={activeWorkoutLogs}
@@ -6214,6 +6343,8 @@ function KatTrackerApp() {
               adminUnlocked={!!monsterState?.adminUnlocked}
               onOpenAdminStudio={() => setAdminStudioVisible(true)}
               adminMoodOverride={adminMoodOverride}
+              workoutViewMode={workoutViewMode}
+              onChangeWorkoutViewMode={handleChangeWorkoutViewMode}
             />
           </View>
         )}
@@ -11690,8 +11821,9 @@ const buildStyles = () => StyleSheet.create({
     fontWeight: '800',
   },
   mobileHeaderRight: {
-    minWidth: 86,
-    alignItems: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
   },
   mobileLiveTimerGroup: {
     alignItems: 'flex-end',
@@ -12232,6 +12364,49 @@ const buildStyles = () => StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     marginLeft: 8,
+  },
+  scrollAllHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  scrollExCard: {
+    backgroundColor: THEME.surface,
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    marginBottom: 12,
+  },
+  scrollExCardDone: {
+    borderColor: 'rgba(16, 185, 129, 0.42)',
+  },
+  scrollExCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  scrollExSetCount: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: THEME.surfaceLight,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  scrollExSetCountDone: {
+    backgroundColor: THEME.successMuted,
+    borderColor: 'rgba(16, 185, 129, 0.45)',
+  },
+  scrollExSetCountText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: THEME.textMuted,
+    ...TABULAR_NUMS,
   },
 });
 

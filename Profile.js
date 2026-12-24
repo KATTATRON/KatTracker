@@ -1079,7 +1079,8 @@ export function ProfileView({
   syncStatus = 'idle', lastSyncedAt = null, onManualSync,
   friends = [], incomingRequests = [], outgoingRequests = [],
   loadingFriends = false, onRefreshFriends,
-  adminUnlocked = false, onOpenAdminStudio, adminMoodOverride = null
+  adminUnlocked = false, onOpenAdminStudio, adminMoodOverride = null,
+  workoutViewMode = 'step', onChangeWorkoutViewMode
 }) {
   const [internalSubTab, setInternalSubTab] = useState('profile');
   const subTab = controlledSubTab || internalSubTab;
@@ -1641,6 +1642,68 @@ export function ProfileView({
               <Text style={s.viewAllText}>View all achievements</Text>
               <Ionicons name="chevron-forward" size={16} color={THEME.text} />
             </TouchableOpacity>
+          </View>
+
+          <View style={s.card}>
+            <Text style={s.cardTitle}>Workout Layout</Text>
+            <Text style={s.muted}>Choose how exercises appear during an active workout</Text>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+              <TouchableOpacity
+                style={[
+                  s.themeBox,
+                  {
+                    flex: 1,
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    paddingVertical: 12,
+                    paddingHorizontal: 12,
+                    borderColor: workoutViewMode !== 'scroll' ? THEME.accent : THEME.border,
+                    backgroundColor: workoutViewMode !== 'scroll' ? withAlpha(THEME.accent, 0.12) : THEME.surfaceLight,
+                  },
+                ]}
+                onPress={() => onChangeWorkoutViewMode && onChangeWorkoutViewMode('step')}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Step-by-Step workout layout"
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', marginBottom: 4 }}>
+                  <Ionicons name="albums-outline" size={18} color={workoutViewMode !== 'scroll' ? THEME.accent : THEME.textMuted} />
+                  {workoutViewMode !== 'scroll' ? (
+                    <Ionicons name="checkmark-circle" size={16} color={THEME.accent} />
+                  ) : null}
+                </View>
+                <Text style={{ color: THEME.text, fontWeight: '800', fontSize: 13 }}>Step-by-Step</Text>
+                <Text style={{ color: THEME.textMuted, fontSize: 11, marginTop: 2 }}>One exercise at a time (Default)</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  s.themeBox,
+                  {
+                    flex: 1,
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    paddingVertical: 12,
+                    paddingHorizontal: 12,
+                    borderColor: workoutViewMode === 'scroll' ? THEME.accent : THEME.border,
+                    backgroundColor: workoutViewMode === 'scroll' ? withAlpha(THEME.accent, 0.12) : THEME.surfaceLight,
+                  },
+                ]}
+                onPress={() => onChangeWorkoutViewMode && onChangeWorkoutViewMode('scroll')}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="All-in-One Scroll workout layout"
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', marginBottom: 4 }}>
+                  <Ionicons name="list-outline" size={18} color={workoutViewMode === 'scroll' ? THEME.accent : THEME.textMuted} />
+                  {workoutViewMode === 'scroll' ? (
+                    <Ionicons name="checkmark-circle" size={16} color={THEME.accent} />
+                  ) : null}
+                </View>
+                <Text style={{ color: THEME.text, fontWeight: '800', fontSize: 13 }}>All-in-One</Text>
+                <Text style={{ color: THEME.textMuted, fontSize: 11, marginTop: 2 }}>All exercises in one scroll</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
           <View style={s.card}>
