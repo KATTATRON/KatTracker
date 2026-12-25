@@ -20,6 +20,7 @@ create table if not exists public.profiles (
   last_workout_at timestamptz,
   current_workout_started_at timestamptz,
   current_workout_name text,
+  allow_friend_requests boolean not null default true,
   is_hidden_bot boolean not null default false,
   is_admin boolean not null default false,
   created_at timestamptz not null default now(),
@@ -27,6 +28,9 @@ create table if not exists public.profiles (
 );
 
 alter table public.profiles add column if not exists current_workout_name text;
+alter table public.profiles add column if not exists allow_friend_requests boolean not null default true;
+alter table public.profiles alter column allow_friend_requests set default true;
+update public.profiles set allow_friend_requests = true where allow_friend_requests is null;
 alter table public.profiles add column if not exists is_hidden_bot boolean not null default false;
 alter table public.profiles add column if not exists is_admin boolean not null default false;
 
@@ -95,6 +99,41 @@ as $$
       )
   );
 $$;
+
+-- Helper: safely check whether auth.uid() (or p_requester_id) can send a friend request to p_addressee_id
+-- SECURITY DEFINER avoids public.profiles SELECT RLS hiding non-friends during friendships INSERT checks.
+create or replace function public.can_receive_friend_request(
+  p_addressee_id uuid,
+  p_requester_id uuid default auth.uid()
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select
+    p_requester_id is not null
+    and p_addressee_id is not null
+    and p_requester_id <> p_addressee_id
+    and exists (
+      select 1
+      from public.profiles t
+      where t.id = p_addressee_id
+        and coalesce(t.allow_friend_requests, true) = true
+        and (
+          coalesce(t.is_hidden_bot, false) = false
+          or exists (
+            select 1
+            from public.profiles me
+            where me.id = p_requester_id
+              and (coalesce(me.is_hidden_bot, false) = true or coalesce(me.is_admin, false) = true)
+          )
+        )
+    );
+$$;
+
+grant execute on function public.can_receive_friend_request(uuid, uuid) to authenticated;
 
 -- Helper: exact username availability check for Sign-Up & Username Change (returns boolean only)
 create or replace function public.is_username_available(p_username text)
@@ -354,17 +393,7 @@ create policy "friendships_insert_requester"
     auth.uid() = requester_id
     and requester_id <> addressee_id
     and status = 'pending'
-    and (
-      exists (
-        select 1 from public.profiles t
-        where t.id = addressee_id and coalesce(t.is_hidden_bot, false) = false
-      )
-      or exists (
-        select 1 from public.profiles me
-        where me.id = auth.uid()
-          and (coalesce(me.is_hidden_bot, false) = true or coalesce(me.is_admin, false) = true)
-      )
-    )
+    and public.can_receive_friend_request(addressee_id, auth.uid())
   );
 
 drop policy if exists "friendships_update_participant" on public.friendships;

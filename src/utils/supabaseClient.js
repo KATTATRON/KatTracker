@@ -661,15 +661,16 @@ export async function sendFriendRequestToUser(myUserId, targetUserId) {
   if (!supabase || !myUserId || !targetUserId) throw new Error('Invalid user.');
   if (myUserId === targetUserId) throw new Error("You can't add yourself.");
 
-  const { data: existing, error: exErr } = await supabase
+  const { data: existingRows, error: exErr } = await supabase
     .from('friendships')
     .select('*')
     .or(
       `and(requester_id.eq.${myUserId},addressee_id.eq.${targetUserId}),and(requester_id.eq.${targetUserId},addressee_id.eq.${myUserId})`
     )
-    .maybeSingle();
+    .limit(1);
   if (exErr) throw exErr;
 
+  const existing = Array.isArray(existingRows) && existingRows.length > 0 ? existingRows[0] : null;
   if (existing) {
     if (existing.status === 'accepted') throw new Error('You are already friends!');
     if (existing.status === 'pending') {
@@ -680,7 +681,8 @@ export async function sendFriendRequestToUser(myUserId, targetUserId) {
       throw new Error('Friend request already pending.');
     }
     if (existing.status === 'declined') {
-      await supabase.from('friendships').delete().eq('id', existing.id);
+      const { error: delErr } = await supabase.from('friendships').delete().eq('id', existing.id);
+      if (delErr) throw delErr;
     }
   }
 
@@ -690,8 +692,23 @@ export async function sendFriendRequestToUser(myUserId, targetUserId) {
     .select('*')
     .single();
   if (error) {
+    if (error.code === '23505') {
+      const { data: retryRows } = await supabase
+        .from('friendships')
+        .select('status, addressee_id')
+        .or(
+          `and(requester_id.eq.${myUserId},addressee_id.eq.${targetUserId}),and(requester_id.eq.${targetUserId},addressee_id.eq.${myUserId})`
+        )
+        .limit(1);
+      const retryRow = Array.isArray(retryRows) ? retryRows[0] : null;
+      if (retryRow?.status === 'accepted') throw new Error('You are already friends!');
+      throw new Error('Friend request already pending.');
+    }
+    if (error.code === '23503') {
+      throw new Error('User not found.');
+    }
     if (error.code === '42501' || String(error.message || '').toLowerCase().includes('row-level security')) {
-      throw new Error('This user is not accepting friend requests.');
+      throw new Error('Could not send friend request due to a permission check. Please try again.');
     }
     throw error;
   }

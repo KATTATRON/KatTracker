@@ -146,6 +146,10 @@ export function FriendsTab({
 
   const handleAddFriend = async (targetUser) => {
     if (!targetUser?.id) return;
+    if (targetUser.allow_friend_requests === false) {
+      setSearchMessage('This user is not accepting friend requests.');
+      return;
+    }
     setActionBusy(true);
     try {
       await sendFriendRequestToUser(userId, targetUser.id);
